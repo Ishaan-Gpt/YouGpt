@@ -67,7 +67,7 @@ test('asking by name, asking smaller, resuming, crossing out, writing up, erasin
   assert.equal(back.turns.length, 3);
   await post(`${url}/mark`, { id: one.marks[0].id, dropped: true });
   const { page } = await (await post(`${url}/page`, {})).json();
-  assert.deepEqual(page.sections, [{ kind: 'decision', heading: 'What I have decided', lines: ['I will start on Monday.'] }]);
+  assert.deepEqual(page.sections, [{ kind: 'decision', heading: 'What I will do', lines: ['I will start on Monday.'] }]);
 
   await fetch(base + url, { method: 'DELETE' });
   assert.equal((await fetch(base + url)).status, 404);
@@ -84,7 +84,7 @@ test('steps stream as they happen', async () => {
 test('other sites cannot use this one, and errors stay human', async () => {
   assert.equal((await post('/api/session', {}, { Origin: 'https://evil.example' })).status, 403);
   const { id } = await (await post('/api/session', {})).json();
-  assert.match((await (await post(`/api/session/${id}/message`, { text: '  ' })).json()).error, /You are the GPT/);
+  assert.match((await (await post(`/api/session/${id}/message`, { text: '  ' })).json()).error, /Type or say something/);
   assert.equal((await post(`/api/session/${id}/message`, { text: 'x'.repeat(2001) })).status, 413);
 });
 

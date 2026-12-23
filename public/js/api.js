@@ -8,11 +8,12 @@
     try {
       res = await fetch('/api' + path, Object.assign({ headers: { 'Content-Type': 'application/json' } }, options));
     } catch (e) {
-      throw trouble(navigator.onLine === false ? 'You’re offline. Your words are still here.' : 'That didn’t reach the agents. Your words are still here.', 'offline');
+      if (e.name === 'AbortError') throw trouble('', 'stopped');
+      throw trouble(navigator.onLine === false ? 'You are not connected to the internet. Your message is still here.' : 'Your message didn’t reach YouGpt. It is still here. Send it again.', 'offline');
     }
     if (!res.ok) {
       var body = await res.json().catch(function () { return {}; });
-      throw trouble(body.error || 'Something broke. Your words are still here.', body.code);
+      throw trouble(body.error || 'Something went wrong. Your message is still here. Send it again.', body.code);
     }
     return res;
   }
@@ -27,9 +28,9 @@
     mark: function (id, mark, dropped) { return post('/session/' + id + '/mark', { id: mark, dropped: dropped }); },
     erase: function (id) { return get('/session/' + id, { method: 'DELETE' }); },
     /** One answer in, each step as it happens, then the question. */
-    message: async function (id, body, onStep) {
+    message: async function (id, body, onStep, signal) {
       var res = await send('/session/' + id + '/message', {
-        method: 'POST', body: JSON.stringify(body),
+        method: 'POST', body: JSON.stringify(body), signal: signal,
         headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson' }
       });
       var reader = res.body.getReader(), decoder = new TextDecoder(), rest = '', done = null;
@@ -47,7 +48,7 @@
         });
         if (part.done) break;
       }
-      if (!done) throw trouble('The line dropped before the question came. Your words are still here.', 'offline');
+      if (!done) throw trouble('The connection dropped. Your message is still here. Send it again.', 'offline');
       return done;
     }
   };

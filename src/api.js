@@ -20,14 +20,14 @@ function explain(err) {
   if (err instanceof session.TurnError) return { status: err.status, body: { error: err.message, code: err.code } };
   if (err instanceof gemini.GeminiError) {
     const say = {
-      key: 'The Gemini key on this site isn’t working. Its owner needs to check it.',
-      busy: 'Gemini is out of breath. Give it a minute, then send that again.',
-      refused: 'Gemini wouldn’t take that one. Try putting it another way.',
-      down: 'Gemini didn’t answer. Your words are still here, so send them again.',
+      key: 'YouGpt can’t connect to its AI. The owner of this site needs to check the Gemini key.',
+      busy: 'YouGpt is busy right now. Wait a minute, then send it again.',
+      refused: 'YouGpt couldn’t read that message. Try saying it another way.',
+      down: 'YouGpt didn’t get a reply in time. Your message is still here. Send it again.',
     }[err.code];
     return { status: err.code === 'busy' ? 429 : 502, body: { error: say, code: err.code } };
   }
-  return { status: 500, body: { error: 'Something broke on our side. Your words are still here, so send them again.', code: 'server' } };
+  return { status: 500, body: { error: 'Something went wrong on our side. Your message is still here. Send it again.', code: 'server' } };
 }
 
 async function readBody(req) {
@@ -86,7 +86,7 @@ async function handle(req, host) {
     if (!m) return json(404, { error: 'Not found' });
     const [, id, action] = m;
     const saved = await store.get(id);
-    if (!saved) return json(404, { error: 'Session not found. Start a new one.', code: 'gone' });
+    if (!saved) return json(404, { error: 'This chat is no longer saved. Start a new one.', code: 'gone' });
 
     if (!action && req.method === 'GET') return json(200, session.publicSession(saved, env));
     if (!action && req.method === 'DELETE') {
@@ -103,7 +103,7 @@ async function handle(req, host) {
     }
 
     if (!(await host.allow(req))) return tooFast();
-    if (busy.has(id)) return json(409, { error: 'The agents are still on your last answer.', code: 'working' });
+    if (busy.has(id)) return json(409, { error: 'YouGpt is still reading your last message.', code: 'working' });
     busy.add(id);
     const options = { env, ...(host.fetchImpl && { fetchImpl: host.fetchImpl }) };
 
@@ -117,9 +117,9 @@ async function handle(req, host) {
       }
     }
 
-    const run = async (emit) => {
+    const run = async (emit, signal) => {
       try {
-        const done = await session.nextTurn(saved, body, { ...options, emit });
+        const done = await session.nextTurn(saved, body, { ...options, emit, signal });
         await store.put(id, saved);
         return done;
       } finally {
@@ -135,7 +135,7 @@ async function handle(req, host) {
   }
 }
 
-const tooFast = () => json(429, { error: 'That was quick. Take a minute to think, then send it.', code: 'fast' });
+const tooFast = () => json(429, { error: 'You are sending messages very fast. Wait a minute, then send it again.', code: 'fast' });
 
 /** Each step goes out as its own line of JSON the moment it happens. */
 function stream(run) {
@@ -143,7 +143,10 @@ function stream(run) {
   const writer = writable.getWriter();
   const encoder = new TextEncoder();
   const send = (event) => writer.write(encoder.encode(`${JSON.stringify(event)}\n`)).catch(() => {});
-  run(send)
+  // The person pressed stop or left: let the turn end without saving it.
+  const left = new AbortController();
+  writer.closed.catch(() => left.abort());
+  run(send, left.signal)
     .then((done) => send({ type: 'done', ...done }))
     .catch((err) => {
       const { status, body } = explain(err);

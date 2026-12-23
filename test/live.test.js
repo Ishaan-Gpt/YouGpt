@@ -18,54 +18,91 @@ function stub({ marks, plan, drafts = [], keep }) {
     calls.push({ url, headers: init.headers, body, system });
     if (system.startsWith('You are the Listener')) return reply(JSON.stringify({ marks }));
     if (system.startsWith('You are the Scribe')) return reply(JSON.stringify({ keep }));
-    if (system.includes('planning backstage')) return reply('```json\n' + JSON.stringify(plan) + '\n```');
-    return reply(drafts.shift());
+    if (system.includes('have each drafted')) return reply('```json\n' + JSON.stringify(plan) + '\n```');
+    return reply(typeof drafts === 'function' ? drafts(system) : drafts.shift());
   };
   return { calls, fetchImpl };
 }
 
 const TEXT = 'Everyone hates the mess food. I will build an app.';
 
-test('a live turn runs listener, director, agent and gatekeeper', async () => {
+const ONLY = (id) => (system) => (system.includes(`You are the ${id}`) ? `Question from ${id}?` : 'Something else?');
+
+test('a live turn: the team drafts together, the Director picks, the rest keep their hands up', async () => {
   const s = createSession({ problem: 'hostel food' });
   const g = stub({
     marks: [{ quote: 'Everyone hates the mess food.', kind: 'guess' }, { quote: 'Students will pay for it', kind: 'belief' }],
-    plan: { agent: 'socratic', note: 'They said “Everyone”. Find out who that is.', ready: false },
-    drafts: ['You wrote “Everyone hates the mess food”. Who is everyone?'],
+    plan: { agent: 'socratic', note: 'Socratic, they said “Everyone”. Find out who that is.', ready: false },
+    drafts: ONLY('Socratic agent'),
   });
   const events = [];
   const out = await nextTurn(s, { text: TEXT }, { env, fetchImpl: g.fetchImpl, emit: (e) => events.push(e) });
   assert.equal(out.mode, 'gemini');
   assert.equal(out.message.agentId, 'socratic');
-  assert.equal(out.message.note, 'They said “Everyone”. Find out who that is.');
+  assert.equal(out.message.text, 'Question from Socratic agent?');
+  assert.deepEqual(out.message.waiting, [{ agentId: 'director', agentName: 'Director', question: 'Something else?' }]);
   assert.deepEqual(out.marks.map((m) => m.quote), ['Everyone hates the mess food.'], 'words they never wrote are dropped');
-  assert.equal(g.calls.length, 3);
+  assert.equal(g.calls.length, 4);
   assert.ok(g.calls.every((c) => c.url.includes('/gemini-3.8-flash:') && c.headers['x-goog-api-key'] === env.GEMINI_API_KEY && !c.url.includes(env.GEMINI_API_KEY)));
   assert.equal(g.calls[0].body.generationConfig.thinkingConfig.thinkingLevel, 'low');
-  assert.ok(g.calls.at(-1).system.includes('Find out who that is'), 'the note reaches the agent');
-  const order = events.map((e) => (e.type === 'step' ? e.who : e.type));
-  assert.deepEqual(order.filter((x, i) => order.indexOf(x) === i), ['listener', 'director', 'marks', 'note', 'socratic', 'gatekeeper']);
+  assert.equal(events[0].who, 'listener');
+  assert.deepEqual(events.filter((e) => e.type === 'draft' && e.state === 'done').map((e) => e.who).sort(), ['director', 'socratic']);
+  assert.equal(events.at(-1).type, 'note');
+
+  const swapped = await nextTurn(s, { swap: 'director' }, { env, fetchImpl: async () => { throw new Error('no call needed'); } });
+  assert.equal(swapped.message.text, 'Something else?');
+  assert.equal(swapped.message.waiting[0].agentId, 'socratic');
+  assert.equal(s.turns.length, 1);
 });
 
 test('a leaked answer is stopped, sent back, and never shown', async () => {
   const s = createSession({});
-  const g = stub({ marks: [], plan: { agent: 'director', note: 'x', ready: false }, drafts: ['You should survey ten people. OK?', 'What would you have to see to know that?'] });
+  const g = stub({ marks: [], drafts: ['You should survey ten people. OK?', 'What would you have to see to know that?'] });
   const events = [];
-  const out = await nextTurn(s, { text: TEXT }, { env, fetchImpl: g.fetchImpl, emit: (e) => events.push(e) });
+  const out = await nextTurn(s, { text: TEXT, agent: 'critic' }, { env, fetchImpl: g.fetchImpl, emit: (e) => events.push(e) });
   assert.equal(out.message.text, 'What would you have to see to know that?');
   assert.deepEqual(out.message.stopped, ['It told you what to do.']);
   assert.ok(!JSON.stringify([events, out]).includes('survey ten people'));
 
-  const stubborn = stub({ marks: [], plan: null, drafts: ['The answer is no. OK?', 'I suggest a bot. OK?'] });
+  const stubborn = stub({ marks: [], drafts: () => 'I suggest a bot. OK?' });
   const again = await nextTurn(createSession({}), { text: TEXT }, { env, fetchImpl: stubborn.fetchImpl });
   assert.match(again.message.text, /\?$/);
-  assert.ok(!/suggest|answer is/.test(again.message.text), 'after two leaks a built-in question steps in');
+  assert.ok(!JSON.stringify(again).includes('I suggest a bot'), 'after two leaks a built-in question steps in');
 });
 
 test('a director note that leaks an answer is replaced', async () => {
-  const g = stub({ marks: [], plan: { agent: 'socratic', note: 'Tell them you should build a bot.', ready: false }, drafts: ['Why?'] });
+  const g = stub({ marks: [], plan: { agent: 'socratic', note: 'Tell them you should build a bot.', ready: false }, drafts: () => 'Why?' });
   const out = await nextTurn(createSession({}), { text: TEXT }, { env, fetchImpl: g.fetchImpl });
+  assert.equal(out.message.agentId, 'socratic');
   assert.ok(!out.message.note.includes('bot'));
+});
+
+test('one agent failing does not stop the others', async () => {
+  const ok = stub({ marks: [], plan: null, drafts: () => 'Why?' });
+  const fetchImpl = async (u, i) => (JSON.parse(i.body).systemInstruction.parts[0].text.includes('You are the Socratic') ? new Response('', { status: 500 }) : ok.fetchImpl(u, i));
+  const out = await nextTurn(createSession({}), { text: TEXT }, { env, fetchImpl });
+  assert.equal(out.message.agentId, 'director');
+  assert.deepEqual(out.message.waiting, []);
+});
+
+test('changing the last answer takes back everything that came from it', async () => {
+  const s = createSession({});
+  const off = { env: {} };
+  await nextTurn(s, { text: 'First thing I believe.' }, off);
+  await nextTurn(s, { text: 'Second thing I believe.' }, off);
+  await nextTurn(s, { smaller: true }, off);
+  const out = await nextTurn(s, { text: 'A better second thing.', edit: true }, off);
+  assert.deepEqual(s.turns.map((t) => t.text), ['First thing I believe.', 'A better second thing.']);
+  assert.deepEqual(out.marks.map((m) => m.quote), ['First thing I believe.', 'A better second thing.']);
+  assert.equal(out.userTurns, 2);
+  assert.equal(out.phase.id, 'diverge');
+});
+
+test('a stopped turn is not saved', async () => {
+  const s = createSession({});
+  const before = JSON.stringify(s);
+  await assert.rejects(() => nextTurn(s, { text: TEXT }, { env: {}, signal: AbortSignal.abort() }), { code: 'stopped' });
+  assert.equal(JSON.stringify(s), before);
 });
 
 test('a failed call never eats the answer', async () => {

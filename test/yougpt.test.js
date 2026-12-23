@@ -62,7 +62,7 @@ test('demo mode turn asks a question and records history', async () => {
 
 test('empty user text is rejected', async () => {
   const session = createSession({});
-  await assert.rejects(() => nextTurn(session, '   '), /You are the GPT/);
+  await assert.rejects(() => nextTurn(session, '   '), /Type or say something/);
 });
 
 test('server health, agents and session flow', async () => {
@@ -98,7 +98,7 @@ test('server health, agents and session flow', async () => {
     assert.ok(turn.phase.label);
 
     const home = await (await fetch(`${base}/`)).text();
-    assert.match(home, /you are the GPT/i);
+    assert.match(home, /YouGpt asks/i);
   } finally {
     server.close();
   }

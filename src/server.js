@@ -36,8 +36,8 @@ function loadEnvFile(file = path.join(ROOT, '.env'), env = process.env) {
 // On Cloudflare they are saved in a Durable Object (see worker.js).
 const sessions = new Map();
 const store = {
-  get: async (id) => sessions.get(id) || null,
-  put: async (id, s) => { sessions.set(id, s); },
+  get: async (id) => (sessions.has(id) ? structuredClone(sessions.get(id)) : null),
+  put: async (id, s) => { sessions.set(id, structuredClone(s)); },
   delete: async (id) => { sessions.delete(id); },
 };
 
@@ -101,7 +101,9 @@ async function listener(req, res) {
     });
     res.writeHead(response.status, Object.fromEntries(response.headers));
     if (!response.body) return res.end();
-    return Readable.fromWeb(response.body).on('error', () => res.end()).pipe(res);
+    const out = Readable.fromWeb(response.body).on('error', () => res.end());
+    res.on('close', () => out.destroy());
+    return out.pipe(res);
   } catch {
     if (!res.headersSent) res.writeHead(400, { 'Content-Type': 'application/json' });
     return res.end(JSON.stringify({ error: 'That address does not work here.' }));

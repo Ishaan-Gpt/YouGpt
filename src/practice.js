@@ -40,12 +40,12 @@ function snippet(text, max = 11) {
 const wordIn = (re, text) => (String(text).match(re) || [])[0];
 
 const SMALLER = {
-  director: 'Smaller, then. Finish this in under ten words: I want to know whether... What comes next?',
-  socratic: 'Smaller, then. Pick one word from what you wrote. What does that word mean to you?',
-  critic: 'Smaller, then. What is one small thing that could go wrong with it?',
-  analyst: 'Smaller, then. Name just one part of this. What does it depend on?',
-  exampleSeeker: 'Smaller, then. Think of one person this touches. What did they last say about it?',
-  summarizer: 'Smaller, then. Which one line of yours matters most to you?',
+  director: 'Let’s make it easier. In a few words, what do you want in the end?',
+  socratic: 'Let’s make it easier. Which word in your last message matters most?',
+  critic: 'Let’s make it easier. What is one small thing that could go wrong?',
+  analyst: 'Let’s make it easier. Which one part of this worries you most?',
+  exampleSeeker: 'Let’s make it easier. Who is one person this affects?',
+  summarizer: 'Let’s make it easier. Which one thing you said matters most to you?',
 };
 
 /** One question from one agent, built around what the person just wrote. */
@@ -55,52 +55,51 @@ function ask(agent, session, text, { smaller = false } = {}) {
   const said = snippet(text);
   const asked = (line) => session.turns.some((t) => t.question === line);
   const lines = {
-    director: () => said && `“${said}”. What would you have to decide for this to be finished?`,
+    director: () => said && `“${said}”. How will you know this is solved?`,
     socratic: () => {
       const w = wordIn(FUZZY, text);
-      return w ? `You wrote “${w}”. What would someone actually see if that were true?` : said && `“${said}”. Why do you believe that?`;
+      return w ? `You said “${w}”. What do you mean by “${w}” here?` : said && `“${said}”. What makes you say that?`;
     },
     critic: () => {
       const w = wordIn(ABSOLUTE, text);
-      return w ? `You wrote “${w}”. Who or what is the first exception you can name?` : said && `“${said}”. What would have to be true for that to be wrong?`;
+      return w ? `You said “${w}”. Can you think of one case where that isn’t true?` : said && `“${said}”. What would change your mind about this?`;
     },
     analyst: () => {
       const w = wordIn(VAGUE, text);
-      return w ? `You wrote “${w}”. Roughly what number is that, and where did you get it?` : null;
+      return w ? `You said “${w}”. About how much is that, in numbers?` : null;
     },
-    exampleSeeker: () => said && `“${said}”. When did you last see that happen with your own eyes?`,
+    exampleSeeker: () => said && `“${said}”. Can you tell me about one time this really happened?`,
     summarizer: () => {
       const mine = session.marks.map((m) => m.quote).concat(sortWords(text).map((m) => m.quote));
       const unique = [...new Set(mine)].filter((q) => q.split(/\s+/).length <= 28).slice(-4);
-      return unique.length > 1 ? `Your words so far:\n${unique.map((q) => `- ${q}`).join('\n')}\n${fallback}` : null;
+      return unique.length > 1 ? `Here is what you have said so far:\n${unique.map((q) => `- ${q}`).join('\n')}\n${fallback}` : null;
     },
   };
   const line = lines[agent.id]();
   return line && !asked(line) ? line : fallback;
 }
 
-/** What the Director says to the agent it hands over to. */
+/** Why this question is worth answering now, said to the person in plain words. */
 function noteFor(agent, text) {
-  const said = snippet(text, 8);
-  const quoted = said ? `“${said}”` : 'that';
+  const fuzzy = wordIn(FUZZY, text);
   return {
-    director: `I'll take this one. ${quoted} still needs a frame.`,
-    socratic: `${quoted} has a word in it nobody has pinned down. Start there.`,
-    critic: `They said ${quoted} as if it were settled. Push on it.`,
-    analyst: `${quoted} is one lump. Get them to take it apart.`,
-    exampleSeeker: `${quoted} has nothing real under it yet. Ask for a case.`,
-    summarizer: 'They have said enough to lose track. Read it back to them.',
+    director: 'It helps to be clear about what you want in the end.',
+    socratic: fuzzy ? `“${fuzzy}” can mean different things to different people.` : 'It helps to find the reason behind what you said.',
+    critic: 'It is better to find a weak spot now than later.',
+    analyst: 'A big problem is easier to see in parts and numbers.',
+    exampleSeeker: 'One real example tells you more than a guess.',
+    summarizer: 'You have said a lot, so this is a good time to look back.',
   }[agent.id];
 }
 
 // Fixed headings, so the finished page never gains a word that isn't theirs.
 const PAGE = [
-  ['open', 'What I am still asking'],
+  ['decision', 'What I will do'],
   ['belief', 'What I believe'],
-  ['guess', 'What I am assuming'],
-  ['example', 'What I have seen'],
-  ['number', 'What I can count'],
-  ['decision', 'What I have decided'],
+  ['example', 'What really happened'],
+  ['number', 'The numbers'],
+  ['guess', 'What I think, but have not checked'],
+  ['open', 'What I still don’t know'],
 ];
 
 function pageFrom(marks) {
