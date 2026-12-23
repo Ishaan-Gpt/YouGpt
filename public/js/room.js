@@ -20,6 +20,7 @@
     ['open', 'Still asking'], ['belief', 'What you believe'], ['guess', 'What you’re assuming'],
     ['example', 'What you’ve seen'], ['number', 'What you can count'], ['decision', 'What you’ve decided']
   ];
+  var PRACTICE = 'Practice mode. These questions come from simple rules, not from an AI model.';
   var s = fresh(), agents = [], phases = [], busy = false, last = null, written = null;
   function fresh() { return { id: null, count: 0, marks: [], phase: 'frame', want: null }; }
 
@@ -43,7 +44,7 @@
     });
     if (data.mode === 'demo') {
       $('[data-mode-note]').textContent = 'Practice mode: simple rules pick the questions until a Gemini key is added.';
-      $('[data-mode-line]').textContent = 'Practice mode. These questions come from simple rules, not from Gemini.';
+      $('[data-mode-line]').textContent = PRACTICE;
     } else if (data.note) $('[data-mode-line]').textContent = data.note;
     $('[data-mode-line]').hidden = !(data.mode === 'demo' || data.note);
     showPhase();
@@ -173,6 +174,7 @@
       if (ask.text && s.want) body.phase = s.want;
       var done = await api.message(s.id, body, queue);
       while (pumping) await pumping;
+      if (done.mode === 'demo') { $('[data-mode-line]').textContent = PRACTICE; $('[data-mode-line]').hidden = false; }
       s.count += 1; s.marks = done.marks; s.phase = done.phase.id;
       if (ask.text) { s.want = null; answer.placeholder = 'Think out loud'; written = null; }
       setBusy(false);
