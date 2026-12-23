@@ -76,6 +76,15 @@ test('the scribe only chooses and orders; every line stays theirs', async () => 
   assert.deepEqual(page.sections.flatMap((x) => x.lines).sort(), ['a b c four', 'a b c one']);
 });
 
+test('living far from home is not a crisis, and a crisis is not missed', async () => {
+  for (const text of ['I don\'t want to live far from my parents.', 'I dont want to live in Pune', 'This deadline is killing me']) {
+    assert.notEqual((await nextTurn(createSession({}), { text }, { env: {} })).message.care, true, text);
+  }
+  for (const text of ['I don’t want to live anymore', 'I don\'t want to live.', 'i wanna die', 'mai marna chahta hu']) {
+    assert.equal((await nextTurn(createSession({}), { text }, { env: {} })).message.care, true, text);
+  }
+});
+
 test('someone in danger gets care, not a challenge', async () => {
   let called = false;
   const out = await nextTurn(createSession({}), { text: 'honestly I want to die' }, { env, fetchImpl: async () => { called = true; } });

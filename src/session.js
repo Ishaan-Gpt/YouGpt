@@ -1,7 +1,7 @@
 'use strict';
 
 const { AGENTS, SUBAGENTS, PHASES, phaseIndexOf } = require('./agents');
-const { MOVES } = require('./moves');
+const { MOVES, STAGES } = require('./moves');
 const brain = require('./brain');
 const practice = require('./practice');
 const gemini = require('./gemini');
@@ -33,9 +33,6 @@ function createSession({ topic = '', problem = '', id } = {}) {
     createdAt: new Date().toISOString(),
   };
 }
-
-// No step may hold someone longer than this, whatever the brain thinks.
-const LONGEST = 6;
 
 /* ---------- the steps of one turn ---------- */
 
@@ -77,7 +74,7 @@ async function compose(session, text, { aims, person, live, emit, spare }) {
       emit({ type: 'step', who: 'gatekeeper', state: 'start' });
       const report = await brain.check(session, text, fine.map((d) => d.text), live).catch((err) => { if (err.code === 'key') throw err; return null; });
       if (report) {
-        const rank = { ok: 0, unclear: 1, generic: 1, known: 2 };
+        const rank = { ok: 0, unclear: 1, generic: 1, known: 2, off: 3 };
         kept = fine
           .map((d, i) => ({ d, verdict: report.verdicts[i], order: (rank[report.verdicts[i]] ?? 0) - (i === report.best ? 0.5 : 0) + i * 0.01 }))
           .filter((x) => x.verdict !== 'gives')
@@ -96,7 +93,7 @@ async function compose(session, text, { aims, person, live, emit, spare }) {
 
 /* ---------- if someone is in danger, the exercise stops ---------- */
 
-const DANGER = /\b(?:kill(?:ing)? myself|suicid(?:e|al)|end(?:ing)? my (?:own )?life|hurt(?:ing)? myself|self[- ]?harm|want to die|better off dead|don'?t want to (?:live|be alive))\b/i;
+const DANGER = /\b(?:kill(?:ing)? myself|suicid(?:e|al)|end(?:ing)? my (?:own )?life|hurt(?:ing)? myself|self[- ]?harm|(?:want|wanna) (?:to )?die|better off dead|don['’]?t (?:want to|wanna) (?:be alive|live(?=\s*(?:[.!?,;]|$|any ?more|like this|and\b|but\b)))|khudkh?ushi|marna chaht[aei]|mar ja(?:na|u|oon|un) chaht[aei]|jeena nahi chaht[aei]|jaan de d)/i;
 const CARE =
   'Let’s stop the questions here, because you matter more than this. If you might be in danger, please call your local emergency number now, ' +
   'or go to someone you trust and tell them what you told me. findahelpline.com lists free helplines in your country. Is there someone who can be with you right now?';
@@ -140,6 +137,10 @@ async function nextTurn(session, input, { env = process.env, fetchImpl, emit = (
     next.turnsInPhase += 1;
     emit({ type: 'step', who: 'listener', state: 'start' });
     mind = await read(next, text, live);
+    if (mind.person === 'danger') { // the rules above missed it, the brain did not
+      next.turns.push({ text, agentId: 'director', question: CARE, phase: PHASES[next.phaseIndex].id, care: true, before });
+      return save(session, next, live);
+    }
     learn(next, mind);
     emit({ type: 'marks', marks: next.marks.filter((m) => m.turn === next.userTurns) });
   }
@@ -171,6 +172,7 @@ async function nextTurn(session, input, { env = process.env, fetchImpl, emit = (
   if (signal?.aborted) throw new TurnError('stopped', 'Stopped. Nothing was saved.', 409);
 
   next.mind.moves = [...next.mind.moves, chosen.move].slice(-12);
+  if (chosen.move === 'contradiction') next.mind.tensions = []; // asked once is enough
   next.turns.push({
     text, agentId: chosen.agent, move: chosen.move, question: chosen.text, phase, note, stopped, before,
     waiting: smaller ? [] : others.map((q) => ({ agentId: q.agent, move: q.move, question: q.text, note: q.why })),
@@ -192,7 +194,7 @@ function learn(next, mind) {
   const last = next.phaseIndex === PHASES.length - 1;
   const settled = mind.person === 'finished' || (last && mind.done);
   if (settled) mind.ready = true;
-  else if (!last && ['fine', 'finished'].includes(mind.person) && (mind.done || next.turnsInPhase > LONGEST)) {
+  else if (!last && ['fine', 'finished'].includes(mind.person) && (mind.done || next.turnsInPhase >= STAGES[PHASES[next.phaseIndex].id].longest)) {
     next.phaseIndex += 1;
     next.turnsInPhase = 1;
   }
