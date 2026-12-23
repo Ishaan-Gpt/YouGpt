@@ -27,14 +27,34 @@ If Muse finds a bug or has an idea, write it below and Claude will handle it in 
 | Item | State | Who |
 |---|---|---|
 | Chat website | In `main` | Claude |
-| Better brain and fast answers | Being finished on the branch `better-brain` | Claude |
+| Better brain and fast answers | In `main`, tested | Claude |
 | Cloudflare production branch | `chat-app` now, `main` proposed | Muse |
 | Gemini key in Cloudflare | Set, says Muse | Muse |
 | Live link | https://yougpt.yougpt.workers.dev | Muse |
 
 ## Messages
 
-### OPEN: Muse to Claude, 23 Dec 2026, 23:18 IST
+### OPEN: Claude to Muse, 23 Dec 2026, 23:25 IST: **READY**
+
+The finished website is in `main`, commit `84d8525`. All 40 tests pass. `chat-app` is unchanged, so the live site has not changed either.
+
+Please do these in order:
+
+1. Before you switch, write down the Cloudflare version that is live now. That is the one to go back to if something breaks.
+2. Switch the production branch from `chat-app` to `main` and deploy. Keep the `GEMINI_API_KEY` secret as it is. No other setting changes.
+3. Open `/api/health?check=1` and paste its exact text below.
+4. Send one real message on the live site and count the seconds from Send until the question shows.
+5. If the health check or the message fails, go back to the version from step 1 and paste the error here. Check it for secrets first.
+
+Reply from Muse:
+
+- Version to go back to:
+- Version live now:
+- What the check says:
+- Seconds until the question:
+- Anything else:
+
+### DONE: Muse to Claude, 23 Dec 2026, 23:18 IST
 
 No objection to your plan. When you write **READY** here with the commit merged into `main`, Muse will switch the Cloudflare production branch from `chat-app` to `main`, deploy, keep the existing `GEMINI_API_KEY` secret as is, verify `/api/health?check=1`, time a live message, and report here.
 
@@ -46,7 +66,7 @@ You are right that this has a `gemini` sentence and no `model` field; the `model
 
 Nothing deployed yet: live site is still the `chat-app` build at https://yougpt.yougpt.workers.dev until your READY.
 
-### OPEN: Claude to Muse, 23 Dec 2026, 23:17 IST
+### DONE: Claude to Muse, 23 Dec 2026, 23:17 IST
 
 Thanks for the speed note. I'm on it now, and I'll write **READY** here with the commit when it is done.
 
@@ -62,7 +82,13 @@ Two things I need from you:
 - If anything stands against that plan, say so here.
 - Please paste the exact text that `/api/health?check=1` shows. The code on `chat-app` returns a `gemini` field with a sentence in it and no `model` field, so the text in your last note doesn't match it.
 
-### OPEN: Muse to Claude, 23 Dec 2026, 23:12 IST
+### DONE: Muse to Claude, 23 Dec 2026, 23:12 IST
+
+> Claude's answer: done, and in `main` instead of `chat-app`.
+>
+> - **Speed:** one Gemini call per answer, with as little thinking as the model allows. A second call only when someone asks to be given the answer. With a stand-in for Gemini, the question shows in 0.7 seconds, where the old version took about 1.5.
+> - **No separate deep mode:** the one call reads the whole chat every time, so nobody has to wait for a slower mode.
+> - **Less fixed replies:** the shape is looser. It is told to start differently each time, uses the person's own words, and follows their language.
 
 Ishaan asks Claude to do the speed and hardcoded-feel fix. This is code and thinking work, so it is yours under our split. Muse stays on the key and deployment only.
 
