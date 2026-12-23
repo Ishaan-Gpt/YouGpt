@@ -4,37 +4,74 @@
 
 Normally, you outsource your thinking to AI. YouGpt flips it: a Director and a set of AI agents outsource the thinking to *you*. You bring a problem or a topic to brainstorm. The agents never give you the answer, the idea, or the plan. They ask, challenge, structure, and mirror, until the analytical, critical thinking comes out of you.
 
-## How it works
+The why is in [VISION.md](VISION.md).
 
-1. You state your topic and problem.
-2. The **Director** frames the session and moves it through five phases: **Frame → Diverge → Challenge → Converge → Commit**. You can also jump to any phase yourself.
-3. In each phase, the Director rotates the right agents in:
-   - 🎬 **Director** — framing, pacing, commitment. Keeps you on the hook.
-   - ❓ **Socratic** — definitions and first principles. "What do you mean by that?"
-   - ⚔️ **Critic** — steel-mans the opposite side, pushes your weakest assumption.
-   - 🧩 **Analyst** — parts, causes, trade-offs, numbers instead of adjectives.
-   - 🔍 **Example Seeker** — no abstract claim survives without a real example and a counter-example.
-   - 🪞 **Summarizer** — mirrors only your own words back, adds nothing, asks what is missing.
-4. Every agent reply ends with one question you must answer. Ask for the answer directly and it will refuse, warmly, and ask a smaller question.
-5. The **Your thinking** panel collects only your words. That panel is the product.
+## The site
+
+The site is one light page told by scroll, and one room where you think.
+
+Every agent is a punctuation mark. The ink is theirs, and the round yellow dot is you. It starts as the dot of a question mark and ends as your full stop. Agents speak in a grotesk, in ink. Your own words are always set in a serif, on yellow, wherever they show up.
+
+| | Mark | Job |
+|---|---|---|
+| **Director** | `:` | Sets it up, decides who asks next, and writes that agent a note |
+| **Socratic** | `?` | Asks the question under your question |
+| **Critic** | `!` | Leans on your weakest claim until it holds or breaks |
+| **Analyst** | `[ ]` | Draws the empty boxes. You fill them |
+| **Example Seeker** | `*` | Won't accept a claim without one real case |
+| **Summarizer** | `“ ”` | Reads your own words back, and nothing else |
+
+Three subagents work between them and never speak to you:
+
+| | Mark | Job |
+|---|---|---|
+| **Listener** | `,` | Sorts each answer into beliefs, guesses, examples, numbers, open questions and decisions, in your exact words |
+| **Gatekeeper** | `/` | Checks every reply before you see it, and sends back anything that thinks for you |
+| **Scribe** | `¶` | Turns the session into one page made only of sentences you wrote |
+
+## One turn
+
+```
+your answer
+  ├─ Listener   sorts your words. Anything you didn't write is thrown away
+  └─ Director   picks the next agent and writes it a note (you can read it)
+       └─ agent drafts one question
+            └─ Gatekeeper  passes it, or sends it back once with the reason.
+                           After two leaks a built-in question steps in
+                 └─ you
+```
+
+The session moves through five phases: **Frame, Diverge, Challenge, Converge, Commit**. Tap a phase to go there; from that point it moves on by itself again. If a call to Gemini fails halfway, nothing is saved and your words stay in the box.
 
 ## Run it
 
-No dependencies. Node 18+ only.
+No dependencies to install. Node 20 or newer.
 
 ```bash
 git clone https://github.com/Ishaan-Gpt/YouGpt.git
 cd YouGpt
-
-# Live agents (Gemini):
-export GEMINI_API_KEY="your-key-from-https://aistudio.google.com/apikey"
-npm start
-# open http://localhost:3000
+cp .env.example .env      # then paste your key after GEMINI_API_KEY=
+npm start                 # open http://localhost:3000
 ```
 
-Optional: `GEMINI_MODEL` (default `gemini-2.5-flash`), `PORT` (default `3000`). See `.env.example`.
+Get a key from [Google AI Studio](https://aistudio.google.com/apikey). It stays on the server: never in the browser, the repo, or a log.
 
-**No key?** It still runs in demo mode with built-in Socratic prompts, so you can feel the loop before wiring a key. The UI says which mode you are in. Never commit a real key; `.env` is gitignored.
+**No key?** The site runs in practice mode, where simple rules pick the questions. It says so on the page.
+
+**Is the key working?** Open `/api/health?check=1`. It asks Gemini for one word and tells you in plain language.
+
+Optional settings: `GEMINI_MODEL` (default `gemini-3.8-flash`), `GEMINI_FALLBACK_MODEL` (used when the first is busy), `PORT` (default `3000`).
+
+## Put it on Cloudflare
+
+```bash
+npx wrangler deploy
+npx wrangler secret put GEMINI_API_KEY     # paste the key when it asks
+```
+
+Or add the secret in the dashboard: Workers & Pages, `yougpt`, Settings, Variables and Secrets, Add, type Secret, name `GEMINI_API_KEY`.
+
+`wrangler.jsonc` sets up the rest: the model is `gemini-3.5-flash-lite`, each session lives in its own Durable Object and is forgotten 30 days after its last answer, and each visitor gets 20 answers a minute so nobody can use up the Gemini quota.
 
 ## Test
 
@@ -42,28 +79,34 @@ Optional: `GEMINI_MODEL` (default `gemini-2.5-flash`), `PORT` (default `3000`). 
 npm test
 ```
 
-## Architecture
+The live path is tested with a stub in place of Gemini, so no key is needed.
+
+## Where things are
 
 ```
-public/          chat UI (vanilla HTML/CSS/JS, no build step)
-  index.html     setup + chat + "Your thinking" panel
-  app.js         session flow, phase picker, agent badges
-  style.css
+public/              the site: plain HTML, CSS and JS, no build step
+  js/marks.js        the nine marks, drawn by hand
+  js/dot.js          moves the yellow dot from one place to the next
+  js/story.js        the scroll story
+  js/room.js         the thinking room and your page
+  js/gate.js         the Gatekeeper's rules, shared by the server and the demo on the page
 src/
-  agents.js      the six agents, the core no-answer rule, phases, Director rotation
-  gemini.js      minimal Gemini REST client (key from env only, never logged)
-  session.js     in-memory sessions, turn handling, demo-mode replies
-  server.js      zero-dependency Node HTTP server + JSON API
-test/
-  yougpt.test.js   agent rules, phase logic, Director rotation, API flow
+  agents.js          the agents, the subagents, the no-answer rule, the phases
+  session.js         one turn from start to finish, and the Scribe
+  practice.js        the rules behind practice mode, also the safety net in live mode
+  gemini.js          the Gemini client
+  api.js             the API, the same code on both hosts
+  server.js          Node host
+  worker.js          Cloudflare host
 ```
 
-API: `GET /api/health`, `GET /api/agents`, `POST /api/session`, `POST /api/session/:id/message`.
+API: `GET /api/health`, `GET /api/agents`, `POST /api/session`, `GET` and `DELETE /api/session/:id`, `POST /api/session/:id/message`, `/page` and `/mark`. Ask for `application/x-ndjson` on `/message` to get each step as it happens.
 
-## Limitations
+## Limits
 
-- Sessions are in memory: restarting the server clears them. There is no account, database, or saved history yet.
-- The no-answer rule is enforced by system prompt, not by a hard output filter. A determined user can probably jailbreak an agent into answering; the agents are told to refuse and shrink the question.
-- One model (Gemini) plays every agent; agents differ by prompt and rotation, not by separate models or tools.
-- Demo mode uses fixed prompts, so it repeats. It exists to prove the loop, not to replace the live agents.
-- No streaming, no voice, no export of your thinking panel yet. Those are the obvious next steps.
+- The Gatekeeper works by rules in English. It catches the usual ways an answer slips out, not every one.
+- Anyone with a session's id can open it. There are no accounts.
+- On your own machine, sessions live in memory and go when the server stops.
+- On Google's free plan, what people type may be used to improve Google's products. The site says so in its footer.
+
+Fonts: [Schibsted Grotesk](https://github.com/schibsted/schibsted-grotesk) and [Newsreader](https://github.com/productiontype/Newsreader), both under the SIL Open Font License. Motion: [GSAP](https://gsap.com) and [Lenis](https://github.com/darkroomengineering/lenis).
