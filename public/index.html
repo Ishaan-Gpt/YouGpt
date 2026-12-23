@@ -2,45 +2,232 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>YouGpt — you are the GPT</title>
-  <link rel="stylesheet" href="/style.css" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content" />
+  <title>YouGpt: you are the GPT</title>
+  <meta name="description" content="Six agents ask the questions. The thinking is yours. YouGpt never gives you the answer." />
+  <meta name="theme-color" content="#fefefb" />
+  <meta name="color-scheme" content="light" />
+  <meta property="og:title" content="YouGpt: you are the GPT" />
+  <meta property="og:description" content="Six agents ask the questions. The thinking is yours." />
+  <meta property="og:type" content="website" />
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
+  <link rel="preload" href="fonts/schibsted.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="fonts/newsreader.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="style.css" />
+  <script src="js/before-paint.js"></script>
 </head>
 <body>
-  <header>
-    <h1>YouGpt</h1>
-    <p class="tagline">Normally you outsource your thinking to AI. Here, the agents outsource it to <strong>you</strong>.</p>
-    <p id="mode" class="mode"></p>
-  </header>
+  <a class="skip" href="#start">Skip to the question</a>
 
-  <main>
-    <section id="setup">
-      <label>Topic you want to brainstorm
-        <input id="topic" placeholder="e.g. my next hackathon project" />
-      </label>
-      <label>Your problem, in your words
-        <textarea id="problem" rows="3" placeholder="e.g. I keep picking ideas that are fun to build but nobody needs..."></textarea>
-      </label>
-      <button id="start">Start thinking</button>
-      <div id="agents"></div>
-    </section>
+  <!-- You. One dot, for the whole page. -->
+  <div id="dot" aria-hidden="true"></div>
 
-    <section id="chat" hidden>
-      <div id="phases"></div>
-      <div id="messages"></div>
-      <form id="composer">
-        <textarea id="input" rows="3" placeholder="Your thinking goes here. The agents will only ask, challenge, and mirror."></textarea>
-        <button type="submit">Think out loud</button>
+  <div id="intro" aria-hidden="true"><i></i><i></i><i data-stop="intro"></i></div>
+
+  <!-- ===================== THE STORY ===================== -->
+  <div id="story">
+    <header class="bar">
+      <a class="logo" href="#top" aria-label="YouGpt, back to the top">YouGpt<b>.</b></a>
+      <button class="bar-start" type="button" data-to-start>Start thinking</button>
+    </header>
+
+    <main id="top">
+      <!-- Hook -->
+      <section class="hero" aria-labelledby="h-hero">
+        <div class="hero-mark" data-mark="socratic" data-stop-name="hero"></div>
+        <div class="hero-text">
+          <h1 id="h-hero"><span class="line"><span><em>You</em> are</span></span> <span class="line"><span>the GPT.</span></span></h1>
+          <p class="lede enter">Six agents ask the questions. The thinking is yours.</p>
+          <form class="ask enter" id="start" novalidate>
+            <label for="thought">What are you trying to figure out?</label>
+            <div class="ask-row">
+              <textarea id="thought" name="thought" rows="1" maxlength="2000" placeholder="My next project" autocomplete="off"></textarea>
+              <button type="submit">Start</button>
+            </div>
+            <p class="ask-note" data-mode-note>Nothing here will answer it for you.</p>
+            <p class="resume" hidden><button type="button" class="link" data-resume>Pick up where you left off</button></p>
+          </form>
+        </div>
+      </section>
+
+      <!-- Tension -->
+      <section class="ch usual" data-ch style="--len: 320" aria-labelledby="h-usual">
+        <div class="stage">
+          <h2 id="h-usual" class="swap">
+            <span class="on">Normally, you ask.</span>
+            <span>Then it thinks.</span>
+            <span>And you get smaller.</span>
+          </h2>
+          <div class="chat" aria-hidden="true">
+            <p class="prompt">What should I build?<span class="slots"><i data-stop="usual-1"></i><i data-stop="usual-2"></i><i data-stop="usual-3"></i></span></p>
+            <p class="reply">Great question! Here are ten ideas you could build this weekend. 1. A habit tracker with streaks. 2. A recipe app that knows your fridge. 3. A split-the-bill app for roommates. 4. A study planner with reminders. 5. A budget app with charts. 6. A workout log. 7. A mood journal. 8. A flashcard maker. 9. A movie night picker. 10. A to-do list, but smarter. Would you like me to choose one, write the plan, name it and build it for you?</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Turn -->
+      <section class="ch turn" data-ch style="--len: 220" aria-labelledby="h-turn">
+        <div class="stage">
+          <i class="big-slot" data-stop="turn"></i>
+          <h2 id="h-turn"><span>Here, it asks.</span> <em>You think.</em></h2>
+        </div>
+      </section>
+
+      <!-- The cast -->
+      <section class="ch cast" data-ch style="--len: 680" aria-labelledby="h-cast">
+        <div class="stage">
+          <h2 id="h-cast" class="vh">Six agents, and what each one asks</h2>
+          <div class="cast-list">
+            <article class="who" data-agent="director">
+              <div class="who-mark" data-mark="director" data-stop-name="director"></div>
+              <div class="who-text"><h3>Director</h3><p>Sets it up, and decides who asks next.</p><blockquote>What would you have to decide for this to be finished?</blockquote></div>
+            </article>
+            <article class="who" data-agent="socratic">
+              <div class="who-mark" data-mark="socratic" data-stop-name="socratic"></div>
+              <div class="who-text"><h3>Socratic</h3><p>Asks the question under your question.</p><blockquote>What do you mean by “better”?</blockquote></div>
+            </article>
+            <article class="who" data-agent="critic">
+              <div class="who-mark" data-mark="critic" data-stop-name="critic"></div>
+              <div class="who-text"><h3>Critic</h3><p>Leans on your weakest claim until it holds or breaks.</p><blockquote>Who is the first person this isn’t true for?</blockquote></div>
+            </article>
+            <article class="who" data-agent="analyst">
+              <div class="who-mark" data-mark="analyst" data-stop-name="analyst"></div>
+              <div class="who-text"><h3>Analyst</h3><p>Draws the empty boxes. You fill them.</p><blockquote>“A lot” is how many, roughly?</blockquote></div>
+            </article>
+            <article class="who" data-agent="exampleSeeker">
+              <div class="who-mark" data-mark="exampleSeeker" data-stop-name="exampleSeeker"></div>
+              <div class="who-text"><h3>Example Seeker</h3><p>Won’t accept a claim without one real case.</p><blockquote>When did you last see that happen?</blockquote></div>
+            </article>
+            <article class="who" data-agent="summarizer">
+              <div class="who-mark" data-mark="summarizer" data-stop-name="summarizer"></div>
+              <div class="who-text"><h3>Summarizer</h3><p>Reads your own words back, and nothing else.</p><blockquote>Which line do you no longer believe?</blockquote></div>
+            </article>
+          </div>
+          <nav class="cast-nav" aria-label="Agents"></nav>
+        </div>
+      </section>
+
+      <!-- Depth: how the agents talk to each other -->
+      <section class="flow notes" aria-labelledby="h-notes">
+        <h2 id="h-notes" data-reveal>They pass notes about you. <em>You can read every one.</em></h2>
+        <ol class="pass">
+          <li data-reveal><div class="pass-mark" data-mark="listener"></div>
+            <div><h3>The Listener hears it first</h3><p>and sorts what you said, in your own words.</p>
+              <p class="yours"><u>Everyone in my hostel hates studying.</u> <span class="kind">a guess</span></p></div></li>
+          <li data-reveal><div class="pass-mark" data-mark="director"></div>
+            <div><h3>The Director writes a note</h3><p>to whoever should ask next.</p>
+              <p class="note-line"><b>To the Critic:</b> They said “everyone” as if it were settled. Push on it.</p></div></li>
+          <li data-reveal><div class="pass-mark" data-mark="gatekeeper"></div>
+            <div><h3>The Gatekeeper reads the draft</h3><p>and strikes it out if it thinks for you.</p>
+              <p class="note-line struck"><s>You should interview ten students first.</s></p></div></li>
+          <li data-reveal><div class="pass-mark" data-mark="critic"></div>
+            <div><h3>Only then does it reach you</h3>
+              <p class="question">Who in your hostel doesn’t hate it?</p></div></li>
+        </ol>
+        <p class="sample">A sample. In your session, the notes are the real ones.</p>
+      </section>
+
+      <!-- Proof by doing -->
+      <section class="flow try" aria-labelledby="h-try">
+        <h2 id="h-try" data-reveal>Try to slip an answer past the Gatekeeper.</h2>
+        <div class="gate" data-reveal>
+          <label for="gate-text">Write what an agent might say</label>
+          <textarea id="gate-text" rows="2" maxlength="400">You should build a habit tracker. Sound good?</textarea>
+          <p class="gate-verdict" role="status"></p>
+          <div class="gate-more"><span>Or try</span>
+            <button type="button" class="link" data-draft="What if you built it for your roommates?">a sneaky one</button>
+            <button type="button" class="link" data-draft="I suggest starting smaller. What do you think?">a polite one</button>
+            <button type="button" class="link" data-draft="Who told you they need this?">an honest one</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Range: five phases -->
+      <section class="ch phases" data-ch style="--len: 560" aria-labelledby="h-phases">
+        <div class="stage">
+          <h2 id="h-phases" class="vh">One thought, through five phases</h2>
+          <ol class="phase-names" aria-hidden="true"><li>Frame</li><li>Diverge</li><li>Challenge</li><li>Converge</li><li>Commit</li></ol>
+          <div class="drafts">
+            <p><span class="vh">Frame: </span>I want to build an app<i class="stop" data-stop="p1"></i></p>
+            <p><span class="vh">Diverge: </span>I want to build it for students who can’t start studying<i class="stop" data-stop="p2"></i></p>
+            <p><span class="vh">Challenge: </span>I’ve met two of them. I assumed the rest<i class="stop" data-stop="p3"></i></p>
+            <p><span class="vh">Converge: </span>The hard part is the first five minutes<i class="stop" data-stop="p4"></i></p>
+            <p><span class="vh">Commit: </span>On Friday I’ll sit with three of them for those five minutes<i class="stop" data-stop="p5"></i></p>
+          </div>
+          <p class="sample">A sample session. Every word is the person’s.</p>
+        </div>
+      </section>
+
+      <!-- Invitation and goodbye -->
+      <section class="finale" aria-labelledby="h-finale">
+        <i class="flood" data-stop="finale"></i>
+        <div class="finale-in">
+          <h2 id="h-finale">Your turn.</h2>
+          <button type="button" class="big-start" data-to-start>What are you trying to figure out?</button>
+        </div>
+        <footer>
+          <p>To find the next question, your words go to Google’s Gemini. On Google’s free plan they may be used to improve its products, so leave out anything private. A session is kept for up to 30 days, or until you erase it.</p>
+          <p><a href="https://github.com/Ishaan-Gpt/YouGpt">Code on GitHub</a><a href="#top">Back to the top</a></p>
+        </footer>
+      </section>
+    </main>
+  </div>
+
+  <!-- ===================== THE ROOM ===================== -->
+  <div id="room" data-lenis-prevent hidden>
+    <header class="room-bar">
+      <button type="button" class="icon-btn" data-leave aria-label="Leave the room"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12.2c-5-.4-10-.3-15.4-.1M10.6 5.6C8.7 8 6.7 10.2 4.4 12.1c2.4 1.7 4.5 3.9 6.3 6.3"/></svg></button>
+      <ol class="track" aria-label="Phases. Tap one to go there."></ol>
+      <button type="button" class="page-btn" aria-expanded="false" aria-controls="page">Your page <b data-count>0</b></button>
+    </header>
+
+    <div class="room-in">
+      <main class="talk" id="talk">
+        <div class="turns" id="turns"></div>
+        <section class="working" id="working" hidden aria-live="polite">
+          <div class="working-marks"></div>
+          <p class="working-say"></p>
+        </section>
+        <p class="mode-line" data-mode-line hidden></p>
+      </main>
+
+      <form class="composer" id="composer" novalidate>
+        <p class="trouble" role="alert" hidden><span></span> <button type="button" class="link" data-retry>Send it again</button></p>
+        <div class="names" id="names" hidden></div>
+        <div class="write">
+          <label class="vh" for="answer">Your answer</label>
+          <textarea id="answer" rows="1" maxlength="2000" placeholder="Think out loud"></textarea>
+          <button type="submit" class="send" aria-label="Send your answer"><i class="send-dot" data-stop="send"></i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.1 19.5c-.2-4.800-.2-9.700 0-14.600M5.700 11c2.5-1.8 4.600-3.900 6.400-6.300 1.700 2.400 3.800 4.500 6.200 6.400"/></svg></button>
+        </div>
+        <div class="helps">
+          <button type="button" class="link" data-smaller>Ask me something smaller</button>
+          <button type="button" class="link" data-someone aria-expanded="false" aria-controls="names">Ask someone else</button>
+          <span class="keys">Enter sends. Shift and Enter for a new line.</span>
+        </div>
       </form>
-    </section>
 
-    <aside id="canvas" hidden>
-      <h2>Your thinking</h2>
-      <p class="hint">Only your words land here. That is the point.</p>
-      <ul id="my-words"></ul>
-    </aside>
-  </main>
+      <aside class="page" id="page" aria-labelledby="h-page">
+        <header><h2 id="h-page">Your page <b data-count>0</b></h2><button type="button" class="icon-btn page-close" aria-label="Close your page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.8 6.1c4.3 3.8 8.4 7.9 12.3 12.1M18.3 5.7c-4.200 4-8.3 8.2-12.400 12.600"/></svg></button></header>
+        <div class="page-body" id="page-body"></div>
+        <footer>
+          <button type="button" class="solid" data-write disabled>Write it up</button>
+          <button type="button" class="link" data-copy>Copy</button>
+          <button type="button" class="link" data-download>Download</button>
+          <button type="button" class="link" data-erase>Erase session</button>
+          <p class="page-status" role="status"></p>
+        </footer>
+      </aside>
+    </div>
+  </div>
 
-  <script src="/app.js"></script>
+  <script src="vendor/gsap-3.15.1.min.js" defer></script>
+  <script src="vendor/ScrollTrigger-3.15.1.min.js" defer></script>
+  <script src="vendor/lenis-1.3.32.min.js" defer></script>
+  <script src="js/gate.js" defer></script>
+  <script src="js/marks.js" defer></script>
+  <script src="js/dot.js" defer></script>
+  <script src="js/story.js" defer></script>
+  <script src="js/api.js" defer></script>
+  <script src="js/room.js" defer></script>
 </body>
 </html>

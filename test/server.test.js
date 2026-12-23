@@ -59,9 +59,12 @@ test('asking by name, asking smaller, resuming, crossing out, writing up, erasin
   const small = await (await post(`${url}/message`, { smaller: true })).json();
   assert.equal(small.message.agentId, 'critic');
   assert.equal(small.userTurns, 1);
+  const other = await (await post(`${url}/message`, { agent: 'analyst' })).json();
+  assert.equal(other.message.agentId, 'analyst');
+  assert.equal(other.userTurns, 1, 'asking someone else is not a new answer');
 
   const back = await (await fetch(base + url)).json();
-  assert.equal(back.turns.length, 2);
+  assert.equal(back.turns.length, 3);
   await post(`${url}/mark`, { id: one.marks[0].id, dropped: true });
   const { page } = await (await post(`${url}/page`, {})).json();
   assert.deepEqual(page.sections, [{ kind: 'decision', heading: 'What I have decided', lines: ['I will start on Monday.'] }]);

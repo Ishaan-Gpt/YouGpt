@@ -21,7 +21,7 @@ function createSession({ topic = '', problem = '', id } = {}) {
     id: id || crypto.randomUUID(),
     topic: String(topic).slice(0, 300),
     problem: String(problem).slice(0, LIMITS.text),
-    turns: [], // { text, agentId, question, phase, note, stopped, smaller }
+    turns: [], // { text, agentId, question, phase, note, stopped, again }
     marks: [], // the Listener's sort: { id, kind, quote, turn, dropped }
     userTurns: 0,
     phaseIndex: 0,
@@ -42,7 +42,7 @@ function transcript(session, last = 14) {
     .join('\n');
 }
 function material(session, text) {
-  return `<transcript>\n${transcript(session) || '(nothing yet)'}\n</transcript>\n<just_said>\n${text || '(they asked for a smaller question)'}\n</just_said>`;
+  return `<transcript>\n${transcript(session) || '(nothing yet)'}\n</transcript>\n<just_said>\n${text || '(nothing new)'}\n</just_said>`;
 }
 
 const LISTEN = {
@@ -165,8 +165,10 @@ async function nextTurn(session, input, { env = process.env, fetchImpl, emit = (
   const { text: raw = '', phase: wantPhase, agent: wantAgent, smaller = false } =
     typeof input === 'string' || input == null ? { text: input } : input;
   const text = String(raw || '').trim();
-  if (smaller && !session.turns.length) throw new TurnError('empty', 'Say something first. You are the GPT here.');
-  if (!text && !smaller) throw new TurnError('empty', 'Say something first. You are the GPT here.');
+  const asked = Object.hasOwn(AGENTS, wantAgent || '') ? wantAgent : null;
+  // With no new words, the person wants the last question again: smaller, or from someone else.
+  const again = !text && (smaller || asked);
+  if ((again && !session.turns.length) || (!text && !again)) throw new TurnError('empty', 'Say something first. You are the GPT here.');
   if (text.length > LIMITS.text) throw new TurnError('long', `Keep it under ${LIMITS.text} characters, then keep going in the next one.`, 413);
   if (session.turns.length >= LIMITS.turns) throw new TurnError('full', 'This session is full. Your page is ready to write up.', 409);
 
@@ -181,13 +183,15 @@ async function nextTurn(session, input, { env = process.env, fetchImpl, emit = (
 
   // Tapping a phase starts it. From there the session moves on by itself again.
   const steered = phaseIndexOf(wantPhase);
-  if (!smaller) {
+  if (!again) {
     if (steered >= 0 && steered !== next.phaseIndex) {
       next.phaseIndex = steered;
       next.turnsInPhase = 0;
+      next.agentCursor = 0; // each phase opens with its own first agent
     } else if (next.turnsInPhase >= PHASES[next.phaseIndex].turns) {
       next.phaseIndex += 1;
       next.turnsInPhase = 0;
+      next.agentCursor = 0;
     }
     next.turnsInPhase += 1;
     next.userTurns += 1;
@@ -196,9 +200,10 @@ async function nextTurn(session, input, { env = process.env, fetchImpl, emit = (
 
   let heard = [];
   let plan;
-  if (smaller) {
-    const last = session.turns[session.turns.length - 1];
-    plan = { agent: AGENTS[last.agentId], note: 'They are stuck. Same question, much smaller.', ready: false };
+  const lastWords = text || [...session.turns].reverse().find((t) => t.text)?.text || '';
+  if (again) {
+    const agent = AGENTS[asked || session.turns[session.turns.length - 1].agentId];
+    plan = { agent, note: smaller ? 'They are stuck. Same question, much smaller.' : `They asked for you by name. ${practice.noteFor(agent, lastWords)}` };
   } else {
     emit({ type: 'step', who: 'listener', state: 'start' });
     emit({ type: 'step', who: 'director', state: 'start' });
@@ -206,22 +211,21 @@ async function nextTurn(session, input, { env = process.env, fetchImpl, emit = (
       heard = marks.map((m, i) => ({ id: `${next.userTurns}-${i}`, turn: next.userTurns, ...m }));
       emit({ type: 'marks', marks: heard });
     });
-    const asked = Object.hasOwn(AGENTS, wantAgent || '') ? wantAgent : null;
     [plan] = await Promise.all([direct(next, text, live, asked), listening]);
   }
   emit({ type: 'note', from: 'director', to: plan.agent.id, text: plan.note });
   emit({ type: 'step', who: plan.agent.id, state: 'start' });
 
-  const { question, stopped } = await speak({ session: next, agent: plan.agent, note: plan.note, text, live, smaller, emit });
+  const { question, stopped } = await speak({ session: next, agent: plan.agent, note: plan.note, text: lastWords, live, smaller: smaller && Boolean(again), emit });
 
   next.marks.push(...heard);
-  if (!smaller) {
+  if (!again) {
     pickAgent(next); // keep the rotation moving even when the Director chose
     // The Director can close a phase early, once the person has done some work in it.
     if (plan.ready && next.turnsInPhase >= 2) next.turnsInPhase = PHASES[next.phaseIndex].turns === Infinity ? next.turnsInPhase : PHASES[next.phaseIndex].turns;
   }
   next.lastAgentId = plan.agent.id;
-  next.turns.push({ text, agentId: plan.agent.id, question, phase: PHASES[next.phaseIndex].id, note: plan.note, stopped, smaller: smaller || undefined });
+  next.turns.push({ text, agentId: plan.agent.id, question, phase: PHASES[next.phaseIndex].id, note: plan.note, stopped, again: again ? true : undefined });
   Object.assign(session, next);
   return result(session, live);
 }
