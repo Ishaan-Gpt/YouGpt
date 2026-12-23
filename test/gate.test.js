@@ -3,9 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const { check } = require('../src/gate');
-const { AGENTS } = require('../src/agents');
 const practice = require('../src/practice');
-const { createSession } = require('../src/session');
 
 const theirWords = 'I want to build an app for hostel food. Everyone hates the mess food. I never asked anyone.';
 
@@ -21,6 +19,9 @@ test('the gate stops replies that do the thinking', () => {
     'Start by launching a small survey. When will you do it?',
     'Try a landing page. What would it say?',
     'Focus on one hostel. Which one?',
+    'I think you should quit. Do you agree?',
+    'What you need to do is call him. When will you?',
+    'It seems that you need to rest. When will you?',
     'Option A is cheaper. Which do you pick?',
   ];
   for (const draft of leaks) assert.equal(check(draft, { theirWords }).ok, false, draft);
@@ -33,6 +34,9 @@ test('the gate lets real questions through', () => {
     'Pick the claim you are least sure of. What is it standing on?',
     'I won’t answer that one for you. What do you already suspect?',
     'What if you’re wrong about that?',
+    'What would you need to see to say it is going well?',
+    'Your father said you should go. What would you do if he had said nothing?',
+    'Nobody asked, but you took it that you should stay. What made you think so?',
     'Start by telling me what “done” looks like. What would you see?',
   ];
   for (const draft of fine) assert.deepEqual(check(draft, { theirWords }).reasons, [], draft);
@@ -46,18 +50,8 @@ test('the gate catches words they never said', () => {
 });
 
 test('every built-in question passes the gate', () => {
-  for (const agent of Object.values(AGENTS)) {
-    const session = createSession({ problem: theirWords });
-    session.marks = practice.sortWords(theirWords);
-    for (let i = 0; i < 3; i += 1) {
-      session.userTurns = i;
-      for (const smaller of [false, true]) {
-        const line = practice.ask(agent, session, theirWords, { smaller });
-        assert.deepEqual(check(line, { theirWords, agentId: agent.id }).reasons, [], `${agent.id}: ${line}`);
-      }
-      assert.deepEqual(check(agent.demo[i], { theirWords }).reasons, [], agent.demo[i]);
-    }
-  }
+  const lines = [...Object.values(practice.ANYTIME).flat(), ...Object.values(practice.TO_PERSON).flat(), ...practice.EASIER];
+  for (const [, line] of lines) assert.deepEqual(check(line, {}).reasons, [], line);
 });
 
 test('the listener sorts by rules and keeps the exact words', () => {

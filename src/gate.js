@@ -7,7 +7,8 @@
   'use strict';
 
   var ADVICE = [
-    /\byou (?:should|need to|must|ought to|could (?:just |simply )?try)\b/i,
+    /(?:^|[.!?:;,]\s*|\b(?:i think|i believe|i feel|so|then|maybe|perhaps|probably|means|clearly|here|(?:is|seems|think|believe|clear) that) )you (?:should|need to|must|ought to|could (?:just |simply )?try)\b/i,
+    /\bwhat you (?:need|have|ought) to do\b|\bif i were you\b/i,
     /\bI(?:'d| would)? (?:suggest|recommend|advise)\b/i,
     /\bmy (?:advice|suggestion|recommendation|answer)\b/i,
     /\bthe (?:answer|solution|best (?:option|choice|way|idea|approach|bet)|right (?:move|choice)|first step) (?:is|would be)\b/i,

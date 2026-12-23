@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const { AGENTS, CORE_RULE, phaseForTurn, pickAgent, systemPromptFor } = require('../src/agents');
+const { AGENTS, CORE_RULE } = require('../src/agents');
 const { createSession, nextTurn } = require('../src/session');
 const server = require('../src/server');
 
@@ -11,42 +11,8 @@ test('core rule forbids giving final answers', () => {
   assert.match(CORE_RULE, /outsource the thinking TO the human/);
 });
 
-test('all six agents exist with prompts and demo lines', () => {
-  assert.deepEqual(Object.keys(AGENTS).sort(), [
-    'analyst', 'critic', 'director', 'exampleSeeker', 'socratic', 'summarizer',
-  ]);
-  for (const agent of Object.values(AGENTS)) {
-    assert.ok(agent.prompt.length > 50, agent.id);
-    assert.ok(agent.demo.length >= 3, agent.id);
-    assert.ok(agent.demo.every((d) => d.includes('?')), `${agent.id} demo lines must ask`);
-  }
-});
-
-test('phases advance with user turns', () => {
-  assert.equal(phaseForTurn(1).id, 'frame');
-  assert.equal(phaseForTurn(3).id, 'diverge');
-  assert.equal(phaseForTurn(6).id, 'challenge');
-  assert.equal(phaseForTurn(9).id, 'converge');
-  assert.equal(phaseForTurn(20).id, 'commit');
-});
-
-test('director never repeats the same agent twice in a row', () => {
-  const session = createSession({ topic: 't', problem: 'p' });
-  let last = null;
-  for (let i = 1; i <= 14; i += 1) {
-    session.userTurns = i;
-    const { agent } = pickAgent(session);
-    assert.notEqual(agent.id, last);
-    last = agent.id;
-  }
-});
-
-test('system prompt carries the rule, topic and problem', () => {
-  const session = createSession({ topic: 'hackathons', problem: 'picking ideas' });
-  const prompt = systemPromptFor(AGENTS.critic, session);
-  assert.match(prompt, /NEVER give a final answer/);
-  assert.match(prompt, /hackathons/);
-  assert.match(prompt, /picking ideas/);
+test('all six agents exist', () => {
+  assert.deepEqual(Object.keys(AGENTS).sort(), ['analyst', 'critic', 'director', 'exampleSeeker', 'socratic', 'summarizer']);
 });
 
 test('demo mode turn asks a question and records history', async () => {

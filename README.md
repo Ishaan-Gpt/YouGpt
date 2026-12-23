@@ -18,34 +18,40 @@ Yellow is always the person's own words, everywhere in the site.
 
 **Voice** uses the browser's own speech features (Chrome, Edge, Safari). The microphone button sends one message. *Talk* is a spoken conversation that takes turns: YouGpt asks out loud, then listens, and sends the answer after a short silence. Only text reaches the server.
 
-## What happens behind one question
+## How it thinks
 
-Nine helpers work in the background. The person sees them only as small characters while they wait, and in "How it works".
+YouGpt keeps a **notebook** on every chat: what the person is trying to work out, their beliefs, guesses, facts, numbers and decisions in their exact words, which of those have been tested, what does not fit together, and the one claim everything else rests on. That is how question nine can pick up something from message two.
+
+One answer takes **one call** to Gemini, and the reply is streamed:
 
 ```
-your answer
-  ├─ Listener             sorts your words, and keeps only what you really wrote
-  ├─ up to three helpers  each write one question, at the same time
-  │     └─ Checker        reads each one, and sends it back if it gives away an answer
-  └─ Guide                picks the best one, and says why in one plain line
-        └─ you
+their message + the whole notebook
+  1. the question, on the page as soon as it is written
+  2. one plain line on why it is worth answering, and a spare question
+  3. new notes for the notebook, written while the person is already reading
 ```
 
-| On the site | In the code | Job |
+Plain rules (`gate.js`) run on every question before it is shown, because a rule can't be talked round. If a question gives something away, the spare one is used, and after that a built-in one. Only when someone asks to be given the answer does a second, short call check the question before they see it.
+
+**The aims are moves.** `moves.js` lists about 25 ways to push someone's thinking, such as testing the weakest claim, putting two clashing lines side by side, asking for a real case, or asking what would change their mind. Each says when it fits and how to ask it. The brain picks by what was just said, and does not simply go round the list.
+
+**A chat has five steps:** say the problem, look closer, check it, put it together, decide. A step ends when the person has done its work, not after a number of messages. Nobody is moved on while they are stuck.
+
+**It reads the person too.** If they are stuck, the next question gets small. If they are hurting, it gets gentle. If they beg for the answer, it says no kindly and asks something smaller. If they may be in danger, the questions stop and it points to help.
+
+| On the site | In the code | Asks |
 |---|---|---|
-| Guide | `director` | Keeps you on the problem, and picks the next question |
-| Why | `socratic` | Asks what you really mean |
-| Doubt | `critic` | Asks what could be wrong |
-| Numbers | `analyst` | Asks how much, how many and how long |
-| Example | `exampleSeeker` | Asks for one real thing that happened |
-| Recap | `summarizer` | Reads your own words back |
-| Listener | `listener` | Sorts your sentences |
-| Checker | `gatekeeper` | Stops any question that gives away an answer |
+| Guide | `director` | What do you want, what is in your hands, what will you do |
+| Why | `socratic` | What do you really mean, and how do you know |
+| Doubt | `critic` | What if that is wrong |
+| Numbers | `analyst` | How much, which part, at what cost |
+| Example | `exampleSeeker` | When did that really happen |
+| Recap | `summarizer` | Here are your own words: what stands out |
+| Listener | `listener` | Keeps the notebook |
+| Checker | `gatekeeper` | Stops anything that gives an answer away |
 | Writer | `scribe` | Makes the final page |
 
-A chat has five steps: say the problem, look closer, check it, put it together, decide. In the code they are `frame`, `diverge`, `challenge`, `converge` and `commit`.
-
-The questions nobody picked are kept, so *Ask something else* is instant. If one helper fails, the others still count. If all of them fail, nothing is saved and the message goes back in the box.
+The questions nobody picked are kept, so *Ask something else* is instant. If a call fails halfway, nothing is saved and the message goes back in the box.
 
 ## Run it
 
@@ -60,11 +66,11 @@ npm start                 # open http://localhost:3000
 
 Get a key from [Google AI Studio](https://aistudio.google.com/apikey). It stays on the server: never in the browser, the repo, or a log.
 
-**No key?** The site runs in practice mode, where simple rules pick the questions. It says so on the page.
+**No key?** The site runs in practice mode. Its questions come from rules that read what the person wrote, not from a model. It says so on the page.
 
 **Is the key working?** Open `/api/health?check=1`. It asks Gemini for one word and tells you in plain language.
 
-Optional settings: `GEMINI_MODEL` (default `gemini-3.8-flash`), `GEMINI_FALLBACK_MODEL` (used when the first is busy), `PORT` (default `3000`).
+Optional settings: `GEMINI_MODEL` (default `gemini-3.5-flash-lite`, chosen for speed), `GEMINI_FALLBACK_MODEL` (default `gemini-3.8-flash`, used when the first is busy or says nothing for 7 seconds), `PORT` (default `3000`).
 
 ## Put it on Cloudflare
 
@@ -83,7 +89,7 @@ Or add the secret in the dashboard: Workers & Pages, `yougpt`, Settings, Variabl
 
 `wrangler.jsonc` sets up the rest: the model is `gemini-3.5-flash-lite`, each chat lives in its own Durable Object and is deleted 30 days after its last message, and each visitor gets 20 messages a minute.
 
-One answer makes up to five Gemini calls, and a few more when the Checker sends a question back. Google's free plan has a limit per minute, so several people at once can reach it. The person then sees "YouGpt is busy right now".
+One answer makes one Gemini call, or two when someone asks to be given the answer. Google's free plan has a limit per minute, so several people at once can reach it. The person then sees "YouGpt is busy right now".
 
 ## Test
 
@@ -104,9 +110,11 @@ public/              the site: plain HTML, CSS and JS, no build step
   js/story.js        "How it works"
   js/api.js          talks to the server
 src/
+  brain.js           how it thinks: the notebook, the one call, and the second look
+  moves.js           the ways to push someone's thinking, and what each step is for
   agents.js          the helpers, the no-answer rule, the steps
   session.js         one turn from start to finish, and the final page
-  practice.js        the rules behind practice mode, also the safety net in live mode
+  practice.js        a smaller brain made of rules: practice mode, and the safety net in live mode
   gate.js            the Checker's rules
   gemini.js          the Gemini client
   api.js             the API, the same code on both hosts
@@ -118,7 +126,7 @@ API: `GET /api/health`, `GET /api/agents`, `POST /api/session`, `GET` and `DELET
 
 ## Limits
 
-- The Checker works by rules in English. It catches the usual ways an answer slips out, not every one.
+- The Checker is a second look by the same model, plus rules in English. It catches most ways an answer slips out, not every one.
 - Anyone with a chat's id can open it. There are no accounts.
 - On your own machine, chats live in memory and go when the server stops.
 - Voice takes turns. You can't talk over it, but you can tap the character to skip to your turn.

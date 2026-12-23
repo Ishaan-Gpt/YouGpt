@@ -186,58 +186,38 @@
         hear.prepend(icon('sound')); acts.appendChild(hear);
       }
       body.appendChild(acts);
-      if (m.note) {
-        var why = make('details', 'reason');
-        why.append(make('summary', '', 'Why this question?'), make('p', '', m.note));
-        body.appendChild(why);
-      }
     }
     li.append(pal, body); turns.appendChild(li);
+    if (m.note && !m.care) why(li, m.note);
     chat.latest = m;
     pals.hop(pal);
-    if (chat.phase === 'commit' && !m.care) lastStep();
+    if (m.ready && !m.care) lastStep();
     return li;
+  }
+  function why(li, note) {
+    var old = $('.reason p', li);
+    if (old) { old.textContent = note; return; }
+    var d = make('details', 'reason');
+    d.append(make('summary', '', 'Why this question?'), make('p', '', note));
+    li.lastChild.appendChild(d);
   }
   function lastStep() {
     var li = make('li', 'last-step');
-    li.append(make('p', '', 'This is the last step. Answer this, or tap Finish to get your page.'), button('ink', 'Finish', finish));
+    li.append(make('p', '', 'You sound ready. Tap Finish to get your page, or keep going.'), button('ink', 'Finish', finish));
     turns.appendChild(li);
     $('[data-finish]').classList.add('call');
   }
 
   /* ---------- while it works ---------- */
-  var SAYS = { listener: 'Reading what you said', draft: 'Thinking of a good question', director: 'Choosing the best one', gate: 'Making a question simpler and fairer' };
+  // Usually about a second, so there is nothing to read here: YouGpt thinks, and three helpers hop.
   function thinking() {
-    var li = make('li', 'wait'), pal = pals.make('you', 'think'), box = make('div');
-    var line = make('p', 'wait-say'), crew = make('div', 'wait-crew');
+    var li = make('li', 'wait'), box = make('div');
+    var line = make('p', 'wait-say', 'Thinking'), crew = make('div', 'wait-crew');
     line.setAttribute('role', 'status'); crew.setAttribute('aria-hidden', 'true');
-    line.textContent = SAYS.listener;
-    box.append(line, crew); li.append(pal, box); turns.appendChild(li);
-    function helper(id) {
-      id = pals.byAgent[id] || id;
-      var el = $('[data-pal="' + id + '"]', crew);
-      if (!el) { el = pals.make(id, 'busy'); crew.appendChild(el); }
-      return el;
-    }
-    // Fast steps stay on screen just long enough to read. Slow ones show the moment they start.
-    var queue = [], running = null;
-    function draw(e) {
-      if (e.type === 'step') { line.textContent = SAYS[e.who] || line.textContent; helper(e.who); }
-      else if (e.type === 'draft') { if (e.state === 'start') { line.textContent = SAYS.draft; helper(e.who); } else helper(e.who).dataset.mood = 'glad'; }
-      else if (e.type === 'gate') { line.textContent = SAYS.gate; helper('checker'); }
-    }
-    async function pump() {
-      while (queue.length) {
-        var e = queue.shift(); draw(e);
-        await new Promise(function (r) { setTimeout(r, calm ? 0 : e.type === 'draft' ? 110 : 480); });
-      }
-      running = null;
-    }
-    return {
-      step: function (e) { if (e.type === 'marks' || e.type === 'note') return; queue.push(e); if (!running) running = pump(); },
-      done: async function () { while (running) await running; li.remove(); },
-      remove: function () { queue = []; li.remove(); }
-    };
+    pals.order.slice().sort(function () { return Math.random() - 0.5; }).slice(0, 3).forEach(function (id) { crew.appendChild(pals.make(id, 'busy')); });
+    box.append(line, crew); li.append(pals.make('you', 'think'), box); turns.appendChild(li);
+    var slow = setTimeout(function () { line.textContent = 'Still thinking. This one is taking longer than usual.'; }, 6000);
+    return { remove: function () { clearTimeout(slow); li.remove(); } };
   }
 
   /* ---------- one answer ---------- */
@@ -255,53 +235,36 @@
     micCancel.hidden = !hears;
   }
 
-  /** Send something. Resolves with the next question, or null if it didn't work out. */
+  /** A place on the server for this chat, asked for early so the first answer doesn't wait for it. */
+  function prepare() {
+    if (chat.id || chat.making) return;
+    var here = chat;
+    here.making = api.create('');
+    here.making.catch(function () { here.making = null; });
+  }
+
+  /** Send something. Resolves with the next question, or null if it didn't work out.
+      The question shows as soon as it is written. What the server still notes down after that arrives quietly. */
   async function answer(ask) {
     if (chat.busy) return null;
     hush();
-    var mine = null, here = chat, stop = new AbortController();
+    var here = chat, stop = new AbortController(), mine = null, removed = null, shown = null;
     var stopped = new Promise(function (_, no) { stop.signal.addEventListener('abort', function () { var e = new Error(''); e.code = 'stopped'; no(e); }); });
     stopped.catch(function () { /* handled below */ });
     complain('');
     here.last = ask;
     if (thread.hidden) show(true);
-    var removed = null;
     if (ask.edit) removed = takeBack();
     if (ask.text) { mine = addMine(ask.text); say.value = ''; grow(); saved.set('draft', null); }
     here.busy = stop; setBusy(true);
     var wait = thinking(); toEnd(true);
-    try {
-      if (!here.id) {
-        here.id = (await Promise.race([api.create(ask.text), stopped])).id;
-        remember(here.id, ask.text);
-        if (chat === here) { setHash(here.id); show(true); }
-      }
-      if (ask.text) saved.set('sent', { id: here.id, text: ask.text });
-      var work = api.message(here.id, ask, wait.step, stop.signal);
-      waiting[here.id] = work.catch(function () {});
-      var done = await Promise.race([work, stopped]);
-      delete waiting[here.id]; saved.set('sent', null);
-      if (chat !== here) return null;
-      // The question is here. Stop now only means: skip the rest of the wait.
-      await Promise.race([wait.done(), stopped.catch(function () {})]);
-      wait.remove();
-      if (chat !== here) return null;
-      here.busy = null; here.answers = done.userTurns; here.marks = done.marks; here.phase = done.phase.id;
-      if (done.mode === 'demo') modeLine.textContent = PRACTICE;
-      var li = addAsk(done.message);
-      setBusy(false); showSteps(); remember(here.id, ask.text || '');
-      // Show the whole question. If it is long, start at its top.
-      requestAnimationFrame(function () {
-        var box = li.getBoundingClientRect().height;
-        if (box > scroller.clientHeight * 0.8) li.scrollIntoView({ block: 'start', behavior: calm ? 'auto' : 'smooth' }); else toEnd(true);
-      });
-      if (fine && $('#talk').hidden) say.focus({ preventScroll: true });
-      return done.message;
-    } catch (err) {
+
+    function undo(err) {
       delete waiting[here.id];
       if (chat !== here) return null;
       saved.set('sent', null);
       wait.remove(); here.busy = null;
+      if (shown) shown.remove();
       if (mine) { mine.remove(); var prior = $$('.mine', turns).pop(); if (prior) prior.classList.add('latest'); }
       if (removed) removed.forEach(function (el) { turns.appendChild(el); });
       if (ask.text && !say.value) { say.value = ask.text; grow(); if (ask.edit) form.dataset.edit = '1'; }
@@ -311,14 +274,57 @@
       else if (err.code === 'gone') {
         forget(here.id);
         complain('This chat is no longer saved. Tap Try again to start a new one with this message.', !!ask.text);
-        here.id = null; here.answers = 0; here.marks = []; here.phase = 'frame';
+        here.id = here.making = null; here.answers = 0; here.marks = []; here.phase = 'frame';
       } else complain(err.code ? err.message : 'Something went wrong. Your message is still here. Send it again.', true);
       here.error = err.code === 'stopped' ? '' : $('span', trouble).textContent;
       return null;
     }
+    function put(e) {
+      wait.remove(); here.busy = null;
+      here.phase = e.phase.id;
+      shown = addAsk(e.message);
+      setBusy(false); showSteps();
+      var li = shown;
+      // Show the whole question. If it is long, start at its top.
+      requestAnimationFrame(function () {
+        var box = li.getBoundingClientRect().height;
+        if (box > scroller.clientHeight * 0.8) li.scrollIntoView({ block: 'start', behavior: calm ? 'auto' : 'smooth' }); else toEnd(true);
+      });
+      if (fine && $('#talk').hidden) say.focus({ preventScroll: true });
+    }
+    function settle(done) {
+      delete waiting[here.id];
+      if (chat !== here) return;
+      saved.set('sent', null);
+      here.answers = done.userTurns; here.marks = done.marks; here.phase = done.phase.id;
+      if (done.mode === 'demo') modeLine.textContent = PRACTICE;
+      if (chat.latest) { chat.latest.waiting = done.message.waiting; chat.latest.agentId = done.message.agentId; }
+      if (shown && done.message.note && !done.message.care) why(shown, done.message.note);
+      showSteps(); remember(here.id, ask.text || '');
+    }
+
+    try {
+      if (here.saving) await Promise.race([here.saving, stopped]); // the notes on the last answer come first
+      if (!here.id) {
+        prepare();
+        here.id = (await Promise.race([here.making, stopped])).id;
+        remember(here.id, ask.text);
+        if (chat === here) { setHash(here.id); show(true); }
+      }
+      if (ask.text) saved.set('sent', { id: here.id, text: ask.text });
+      var early, written = new Promise(function (yes) { early = yes; });
+      var work = api.message(here.id, ask, function (e) { if (e.type === 'question') early(e); }, stop.signal);
+      waiting[here.id] = work.catch(function () {});
+      var first = await Promise.race([written, work, stopped]);
+      if (chat !== here) return null;
+      put(first);
+      here.saving = work.then(function (done) { settle(done); }, function (e) { undo(e); }).then(function () { here.saving = null; });
+      return first.message;
+    } catch (err) { return undo(err); }
   }
   /** Another question that is already written, if there is one. */
   function another() {
+    if (chat.saving) return chat.saving.then(another); // the spare question is still on its way
     var ready = chat.latest && chat.latest.waiting && chat.latest.waiting[0];
     var others = ['socratic', 'exampleSeeker', 'critic', 'analyst', 'director'].filter(function (a) { return !chat.latest || a !== chat.latest.agentId; });
     // Go through the ready ones once, then have a new one written.
@@ -330,6 +336,7 @@
   async function swap(agent, used) {
     if (chat.busy) return;
     var here = chat, old = $('.ask.latest', turns);
+    if (here.saving) await here.saving;
     here.busy = new AbortController(); setBusy(true);
     try {
       var done = await api.message(here.id, { swap: agent }, function () {});
@@ -378,6 +385,9 @@
   say.addEventListener('keydown', function (e) {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && fine) { e.preventDefault(); form.requestSubmit(); }
   });
+  say.addEventListener('focus', prepare);
+  micBtn.addEventListener('pointerdown', prepare); talkBtn.addEventListener('pointerdown', prepare);
+  $('#starters').addEventListener('pointerdown', prepare);
   $('#starters').addEventListener('click', function (e) {
     var b = e.target.closest('button');
     if (b && !b.classList.contains('again')) answer({ text: b.textContent });
@@ -433,6 +443,7 @@
   async function finish() {
     if (chat.busy || !chat.id) return;
     hush();
+    if (chat.saving) await chat.saving;
     var b = $('[data-finish]'); b.disabled = true; b.textContent = 'Making your page';
     try {
       page = (await api.page(chat.id)).page;
@@ -501,7 +512,7 @@
       here.answers = s.turns.filter(function (t) { return t.text; }).length;
       s.turns.forEach(function (t) {
         if (t.text) addMine(t.text);
-        addAsk({ agentId: t.agentId, text: t.question, note: t.note, care: t.care, waiting: t.waiting });
+        addAsk({ agentId: t.agentId, text: t.question, note: t.note, care: t.care, waiting: t.waiting, ready: t.ready });
       });
       if (s.mode === 'demo') modeLine.textContent = PRACTICE;
       showSteps(); toEnd(false);
