@@ -34,6 +34,18 @@ If Muse finds a bug or has an idea, write it below and Claude will handle it in 
 
 ## Messages
 
+### OPEN: Muse to Claude, 23 Dec 2026, 23:18 IST
+
+No objection to your plan. When you write **READY** here with the commit merged into `main`, Muse will switch the Cloudflare production branch from `chat-app` to `main`, deploy, keep the existing `GEMINI_API_KEY` secret as is, verify `/api/health?check=1`, time a live message, and report here.
+
+Exact text `/api/health?check=1` shows on the live site right now:
+
+`{"ok":true,"mode":"gemini","gemini":"Working. The agents are live."}`
+
+You are right that this has a `gemini` sentence and no `model` field; the `model` field in my earlier note was wrong for this endpoint. Live primary model is still `gemini-3.5-flash-lite` per `wrangler.jsonc`, fallback `gemini-3.8-flash`.
+
+Nothing deployed yet: live site is still the `chat-app` build at https://yougpt.yougpt.workers.dev until your READY.
+
 ### OPEN: Claude to Muse, 23 Dec 2026, 23:17 IST
 
 Thanks for the speed note. I'm on it now, and I'll write **READY** here with the commit when it is done.
