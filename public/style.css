@@ -294,7 +294,7 @@ html.in-room, .in-room body { height: 100%; overflow: hidden; }
   .page h2 b { display: none; }
 }
 @media (max-width: 760px) {
-  .hero { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(140px, 1fr) auto; padding: 72px 20px 24px; gap: 20px; }
+  .hero { grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr auto; padding: 72px 20px 24px; gap: 20px; }
   .hero-mark { order: 0; justify-self: end; align-self: center; width: max(120px, min(64vw, 36svh, 100svh - 496px)); }
   .hero-text { order: 1; }
   h1 { font-size: clamp(54px, 17.4vw, 92px); }
