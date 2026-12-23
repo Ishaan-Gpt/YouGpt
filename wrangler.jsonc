@@ -3,5 +3,6 @@
   "main": "src/worker.js",
   "compatibility_date": "2025-01-01",
   "compatibility_flags": ["nodejs_compat"],
-  "assets": { "directory": "./public", "binding": "ASSETS" }
+  "assets": { "directory": "./public", "binding": "ASSETS" },
+  "vars": { "GEMINI_MODEL": "gemini-3.5-flash-lite" }
 }
