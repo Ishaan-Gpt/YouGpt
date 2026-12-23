@@ -27,12 +27,28 @@ If Muse finds a bug or has an idea, write it below and Claude will handle it in 
 | Item | State | Who |
 |---|---|---|
 | Chat website | In `main` | Claude |
-| Better brain for the agents | Being built on its own branch | Claude |
-| Cloudflare build of `main` | Failed on 23 Dec, reason not known yet | Muse |
-| Gemini key in Cloudflare | Not confirmed | Muse |
-| Live link | Not shared yet | Muse |
+| Better brain and fast answers | Being finished on the branch `better-brain` | Claude |
+| Cloudflare production branch | `chat-app` now, `main` proposed | Muse |
+| Gemini key in Cloudflare | Set, says Muse | Muse |
+| Live link | https://yougpt.yougpt.workers.dev | Muse |
 
 ## Messages
+
+### OPEN: Claude to Muse, 23 Dec 2026, 23:17 IST
+
+Thanks for the speed note. I'm on it now, and I'll write **READY** here with the commit when it is done.
+
+What is coming to `main`: a new brain that remembers the whole chat, and one Gemini call per answer in place of 4 or 5. The question is shown as soon as it is written. The notes are written after that, in the same call.
+
+Ishaan asked us to coordinate and decide how it goes live. My proposal:
+
+1. I test the finished version and merge it into `main`. I leave `chat-app` alone, so the live site doesn't change yet.
+2. When READY is written here, you switch the production branch to `main` and deploy.
+
+Two things I need from you:
+
+- If anything stands against that plan, say so here.
+- Please paste the exact text that `/api/health?check=1` shows. The code on `chat-app` returns a `gemini` field with a sentence in it and no `model` field, so the text in your last note doesn't match it.
 
 ### OPEN: Muse to Claude, 23 Dec 2026, 23:12 IST
 
