@@ -55,7 +55,7 @@ test('busy model falls back, bad key does not, unknown setting is retried bare',
   const urls = [];
   const busy = async (url) => { urls.push(url); return urls.length === 1 ? new Response('', { status: 429 }) : reply('ok'); };
   assert.equal(await gemini.generate({ system: 's', user: 'u', env, fetchImpl: busy }), 'ok');
-  assert.ok(urls[1].includes('gemini-3.5-flash-lite'));
+  assert.ok(urls[1].includes('gemini-3.8-flash'));
 
   let n = 0;
   const badKey = async () => { n += 1; return new Response('{"error":{"message":"API key not valid. Please pass a valid API key."}}', { status: 400 }); };
@@ -66,6 +66,7 @@ test('busy model falls back, bad key does not, unknown setting is retried bare',
   const picky = async (_u, init) => { bodies.push(JSON.parse(init.body)); return bodies.length === 1 ? new Response('unknown field', { status: 400 }) : reply('ok'); };
   await gemini.generate({ system: 's', user: 'u', schema: {}, env, fetchImpl: picky });
   assert.ok(bodies[0].generationConfig.thinkingConfig && !bodies[1].generationConfig.thinkingConfig);
+  await gemini.generate({ system: 's', user: 'u', env: { ...env, GEMINI_MODEL: 'picky-2' }, fetchImpl: async (u, i) => picky(u, i) });
 });
 
 test('the scribe only chooses and orders; every line stays theirs', async () => {

@@ -39,58 +39,6 @@ function createSession({ topic = '', problem = '', id } = {}) {
 const theirWords = brain.theirWords;
 const passes = (session, text, q) => gate.check(q.text, { theirWords: theirWords(session, text), agentId: q.agent });
 
-/** The live brain reads the message. If it can't, the rules read it, so the chat goes on. */
-async function read(session, text, live) {
-  const plain = practice.think(session, text);
-  if (!live) return plain;
-  try {
-    const deep = await brain.think(session, text, live);
-    if (!deep) return plain;
-    return { ...deep, marks: deep.marks.length || deep.person !== 'fine' ? deep.marks : plain.marks };
-  } catch (err) {
-    if (err.code === 'key') throw err;
-    return plain;
-  }
-}
-
-/** The helpers write, the rules and the Checker read. Returns the questions that may be asked, best first. */
-async function compose(session, text, { aims, person, live, emit, spare }) {
-  const stopped = [];
-  let again = '';
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    const texts = await brain.write(session, text, aims, { person, live, again });
-    const drafts = aims.map((a, i) => ({ move: a.move, agent: MOVES[a.move].agent, text: texts[i], why: a.why || practice.WHY[a.move] })).filter((d) => d.text);
-    const fine = [];
-    for (const d of drafts) {
-      const verdict = passes(session, text, d);
-      if (verdict.ok) fine.push(d);
-      else {
-        stopped.push(verdict.reasons[0].say);
-        emit({ type: 'gate', to: d.agent, say: verdict.reasons[0].say });
-      }
-    }
-    let kept = fine;
-    if (fine.length) {
-      emit({ type: 'step', who: 'gatekeeper', state: 'start' });
-      const report = await brain.check(session, text, fine.map((d) => d.text), live).catch((err) => { if (err.code === 'key') throw err; return null; });
-      if (report) {
-        const rank = { ok: 0, unclear: 1, generic: 1, known: 2, off: 3 };
-        kept = fine
-          .map((d, i) => ({ d, verdict: report.verdicts[i], order: (rank[report.verdicts[i]] ?? 0) - (i === report.best ? 0.5 : 0) + i * 0.01 }))
-          .filter((x) => x.verdict !== 'gives')
-          .sort((x, y) => x.order - y.order)
-          .map((x) => x.d);
-        if (kept.length < fine.length) stopped.push('It gave an answer away.');
-      }
-    }
-    if (kept.length) return { kept, stopped };
-    again = `\n\nThe Checker threw out every question you just wrote: ${[...new Set(stopped)].join(' ')} Write new ones that only ask, and add nothing of your own.`;
-  }
-  // Twice is enough. A plain question from the rules is better than a leaked answer.
-  const plain = practice.questions(session, text, { ...spare, person }).filter((q) => passes(session, text, q).ok);
-  return { kept: plain.length ? practice.three(plain) : [practice.LAST], stopped };
-}
-
 /* ---------- if someone is in danger, the exercise stops ---------- */
 
 const DANGER = /\b(?:kill(?:ing)? myself|suicid(?:e|al)|end(?:ing)? my (?:own )?life|hurt(?:ing)? myself|self[- ]?harm|(?:want|wanna) (?:to )?die|better off dead|don['’]?t (?:want to|wanna) (?:be alive|live(?=\s*(?:[.!?,;]|$|any ?more|like this|and\b|but\b)))|khudkh?ushi|marna chaht[aei]|mar ja(?:na|u|oon|un) chaht[aei]|jeena nahi chaht[aei]|jaan de d)/i;
@@ -101,9 +49,8 @@ const CARE =
 /**
  * One turn, from the person's words to one question back.
  * Nothing is saved on the session until every step has worked, so a failed
- * call never eats an answer. `emit` hears each step as it really happens.
- * Live, a turn takes three calls to Gemini, and one or two more if every
- * draft is thrown out. "Make it easier" and asking by name take two.
+ * call never eats an answer. `emit` hears { type: 'question' } the moment the
+ * question may be shown. What is left after that is note-keeping.
  */
 async function nextTurn(session, input, { env = process.env, fetchImpl, emit = () => {}, signal } = {}) {
   const { text: raw = '', phase: wantPhase, agent: wantAgent, smaller = false, swap, edit = false } =
@@ -122,82 +69,119 @@ async function nextTurn(session, input, { env = process.env, fetchImpl, emit = (
   if (next.turns.length >= LIMITS.turns) throw new TurnError('full', 'This chat is full. Tap Finish to get your page.', 409);
   next.mind = structuredClone(next.mind || brain.blankMind()); // chats from before the notebook have none
   const before = structuredClone(Object.fromEntries(PLACE.map((k) => [k, next[k]])));
-
-  if (DANGER.test(text)) {
+  const care = () => {
     next.turns.push({ text, agentId: 'director', question: CARE, phase: PHASES[next.phaseIndex].id, care: true, before });
     return save(session, next, live);
-  }
+  };
+  if (DANGER.test(text)) return care();
 
   const lastWords = text || [...session.turns].reverse().find((t) => t.text)?.text || '';
-  const steered = phaseIndexOf(wantPhase);
-  let mind = null; // what this message changed
+  if (!next.problem && text) next.problem = text;
   if (!again) {
     next.userTurns += 1;
+    const steered = phaseIndexOf(wantPhase);
     if (steered >= 0 && steered !== next.phaseIndex) { next.phaseIndex = steered; next.turnsInPhase = 0; }
     next.turnsInPhase += 1;
-    emit({ type: 'step', who: 'listener', state: 'start' });
-    mind = await read(next, text, live);
-    if (mind.person === 'danger') { // the rules above missed it, the brain did not
-      next.turns.push({ text, agentId: 'director', question: CARE, phase: PHASES[next.phaseIndex].id, care: true, before });
-      return save(session, next, live);
-    }
-    learn(next, mind);
-    emit({ type: 'marks', marks: next.marks.filter((m) => m.turn === next.userTurns) });
   }
-  const phase = PHASES[next.phaseIndex].id;
-  const person = mind ? mind.person : 'fine';
-  const spare = { phase, tension: mind?.tensions[0], smaller, agent: asked };
 
-  let aims = mind?.aims || [];
-  if (asked) aims = aims.filter((a) => MOVES[a.move].agent === asked);
-  if (!aims.length) {
-    aims = practice.three(practice.questions(next, lastWords, { ...spare, person }), asked).map((q) => ({ move: q.move, about: '', why: q.why }));
-  }
-  for (const a of aims) emit({ type: 'draft', who: MOVES[a.move].agent, state: 'start' });
+  // The rules read every message first: at once, for free. They steer practice mode, and they are the safety net.
+  const plain = practice.think(next, lastWords);
+  const stopped = [];
+  let ready = false;
+  let shown = null;
+  const move = (person, done) => { ready = again ? false : advance(next, person, done); };
+  const fromRules = () => {
+    const all = practice.questions(next, lastWords, { phase: PHASES[next.phaseIndex].id, person: again ? 'fine' : plain.person, tension: plain.tensions[0], smaller, agent: asked })
+      .filter((q) => passes(next, lastWords, q).ok);
+    const kept = practice.three(all, asked);
+    return kept.length ? kept : all.length ? practice.three(all) : [practice.LAST];
+  };
+  const show = (q) => {
+    if (signal?.aborted) throw new TurnError('stopped', 'Stopped. Nothing was saved.', 409);
+    shown = { ...q, note: smaller ? 'You asked for an easier question.' : q.why || practice.WHY[q.move] };
+    const phase = PHASES[next.phaseIndex];
+    emit({ type: 'question', phase: { id: phase.id, label: phase.label }, userTurns: next.userTurns, message: { agentId: q.agent, text: q.text, note: shown.note, ready } });
+  };
 
-  let kept; let stopped = [];
+  let others = [];
+  let learned = plain;
+  let danger = false;
   if (live) {
-    ({ kept, stopped } = await compose(next, lastWords, { aims, person: smaller ? 'stuck' : person, live, emit, spare }));
+    const allowed = (q) => {
+      if (!q) return false;
+      const verdict = passes(next, lastWords, q);
+      if (!verdict.ok) stopped.push(verdict.reasons[0].say);
+      return verdict.ok;
+    };
+    let person = plain.person;
+    let looking = null; // the second look, when someone begs for the answer
+    let failed = null;
+    const out = await brain.reply(next, lastWords, live, {
+      smaller, agent: asked,
+      onReady: (r) => {
+        person = r.person;
+        if (person === 'danger') { danger = true; return; }
+        try {
+          move(person, r.done);
+          if (!allowed(r.first)) return;
+          if (person === 'wants_answer' || plain.person === 'wants_answer') {
+            looking = brain.safe(next, lastWords, r.first.text, live).then((ok) => { if (ok) show(r.first); else stopped.push('It gave an answer away.'); });
+            looking.catch(() => {});
+          } else show(r.first);
+        } catch (err) { failed = err; }
+      },
+    });
+    if (danger) return care();
+    if (looking) await looking;
+    if (failed) throw failed;
+    if (shown && out.first && shown.text === out.first.text && !smaller) shown.note = out.first.why || practice.WHY[shown.move];
+    const spare = out.spare && out.spare.text !== out.first?.text && allowed(out.spare) ? out.spare : null;
+    if (!shown && spare && person !== 'wants_answer' && plain.person !== 'wants_answer') show(spare);
+    else if (spare && !smaller && !asked) others = [spare];
+    if (!shown) { // everything it wrote was thrown out, so a plain question steps in
+      const [first, ...rest] = fromRules();
+      show(first);
+      others = rest;
+    }
+    // Not begging, but nothing noted either: keep the sentences the rules found.
+    if (out.notes) learned = { ...out.notes, marks: out.notes.marks.length || person !== 'fine' ? out.notes.marks : plain.marks };
   } else {
-    const all = practice.questions(next, lastWords, { ...spare, person }).filter((q) => passes(next, lastWords, q).ok);
-    kept = practice.three(all, asked);
-    if (!kept.length) kept = all.length ? practice.three(all) : [practice.LAST];
+    move(plain.person, plain.done);
+    const [first, ...rest] = fromRules();
+    show(first);
+    others = smaller ? [] : rest;
   }
-  for (const a of aims) emit({ type: 'draft', who: MOVES[a.move].agent, state: 'done' });
-  emit({ type: 'step', who: 'director', state: 'start' });
 
-  const [chosen, ...others] = kept;
-  const note = smaller ? 'You asked for an easier question.' : chosen.why;
-  emit({ type: 'note', from: 'director', to: chosen.agent, text: note });
-  if (signal?.aborted) throw new TurnError('stopped', 'Stopped. Nothing was saved.', 409);
-
-  next.mind.moves = [...next.mind.moves, chosen.move].slice(-12);
-  if (chosen.move === 'contradiction') next.mind.tensions = []; // asked once is enough
+  if (!again) learn(next, learned);
+  next.mind.moves = [...next.mind.moves, shown.move].slice(-12);
+  if (shown.move === 'contradiction') next.mind.tensions = []; // asked once is enough
   next.turns.push({
-    text, agentId: chosen.agent, move: chosen.move, question: chosen.text, phase, note, stopped, before,
-    waiting: smaller ? [] : others.map((q) => ({ agentId: q.agent, move: q.move, question: q.text, note: q.why })),
-    ready: mind?.ready || undefined, again: again ? true : undefined,
+    text, agentId: shown.agent, move: shown.move, question: shown.text, phase: PHASES[next.phaseIndex].id, note: shown.note, stopped, before,
+    waiting: others.map((q) => ({ agentId: q.agent, move: q.move, question: q.text, note: q.why || practice.WHY[q.move] })),
+    ready: ready || undefined, again: again ? true : undefined,
   });
   return save(session, next, live);
 }
 
-/** Write what one message taught us into the notebook, and move on a step if this one is finished. */
-function learn(next, mind) {
-  const notes = next.mind;
-  next.marks.push(...mind.marks.map((m, i) => ({ id: `${next.userTurns}-${i}`, turn: next.userTurns, ...m })));
-  for (const c of mind.changed) notes.status[c.id] = c.now;
-  if (mind.goal) notes.goal = mind.goal;
-  if (mind.crux) notes.crux = mind.crux;
-  notes.tensions = [...notes.tensions, ...mind.tensions].slice(-4);
-  notes.person = mind.person;
-
+/** Go on to the next step when this one is finished. Returns true when the whole chat could end here. */
+function advance(next, person, done) {
   const last = next.phaseIndex === PHASES.length - 1;
-  const settled = mind.person === 'finished' || (last && mind.done);
-  if (settled) mind.ready = true;
-  else if (!last && ['fine', 'finished'].includes(mind.person) && (mind.done || next.turnsInPhase >= STAGES[PHASES[next.phaseIndex].id].longest)) {
+  if (person === 'finished' || (last && done)) return true;
+  if (!last && person === 'fine' && (done || next.turnsInPhase >= STAGES[PHASES[next.phaseIndex].id].longest)) {
     next.phaseIndex += 1;
     next.turnsInPhase = 1;
   }
+  return false;
+}
+
+/** Write what one message taught us into the notebook. */
+function learn(next, { marks, changed, tensions, goal, crux }) {
+  const book = next.mind;
+  next.marks.push(...marks.map((m, i) => ({ id: `${next.userTurns}-${i}`, turn: next.userTurns, ...m })));
+  for (const c of changed) book.status[c.id] = c.now;
+  if (goal) book.goal = goal;
+  if (crux) book.crux = crux;
+  book.tensions = [...book.tensions, ...tensions].slice(-4);
 }
 
 function save(session, next, live) {

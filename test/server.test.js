@@ -79,7 +79,8 @@ test('steps stream as they happen', async () => {
   const { id } = await (await post('/api/session', {})).json();
   const res = await post(`/api/session/${id}/message`, { text: 'I think this is a better idea.' }, { Accept: 'application/x-ndjson' });
   const events = (await res.text()).trim().split('\n').map((l) => JSON.parse(l));
-  assert.equal(events[0].who, 'listener');
+  assert.equal(events[0].type, 'question', 'the question comes first');
+  assert.equal(events[0].message.text, events.at(-1).message.text);
   assert.equal(events.at(-1).type, 'done');
 });
 

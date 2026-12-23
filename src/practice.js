@@ -301,7 +301,7 @@ function clash(marks, fresh) {
 
 /** Read one message by rules: the same shape the live brain returns. */
 function think(session, text) {
-  const { mind, turnsInPhase: n } = session;
+  const { mind, turnsInPhase: n } = session; // n counts the message being read
   const person = personIn(text);
   const marks = ['fine', 'upset'].includes(person) ? sortWords(text) : [];
   const found = session.marks.filter((m) => !m.dropped && mind.status[m.id] !== 'replaced');

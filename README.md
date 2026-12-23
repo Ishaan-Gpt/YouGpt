@@ -22,19 +22,16 @@ Yellow is always the person's own words, everywhere in the site.
 
 YouGpt keeps a **notebook** on every chat: what the person is trying to work out, their beliefs, guesses, facts, numbers and decisions in their exact words, which of those have been tested, what does not fit together, and the one claim everything else rests on. That is how question nine can pick up something from message two.
 
-One question takes three calls to Gemini:
+One answer takes **one call** to Gemini, and the reply is streamed:
 
 ```
-their message
-  1. think   the Listener and the Guide read it against the whole notebook,
-             update it, and choose three aims for the next question
-  2. write   three helpers each write one question for their aim
-  3. check   the Checker, who did not write them, throws out any that give
-             something away, and picks the one that will make this person think hardest
-        └─ the question, with one plain line on why it is worth answering
+their message + the whole notebook
+  1. the question, on the page as soon as it is written
+  2. one plain line on why it is worth answering, and a spare question
+  3. new notes for the notebook, written while the person is already reading
 ```
 
-If every question is thrown out, they are written once more (two more calls). If that fails too, a built-in question steps in. Plain rules (`gate.js`) run on every question as well, because a rule can't be talked round.
+Plain rules (`gate.js`) run on every question before it is shown, because a rule can't be talked round. If a question gives something away, the spare one is used, and after that a built-in one. Only when someone asks to be given the answer does a second, short call check the question before they see it.
 
 **The aims are moves.** `moves.js` lists about 25 ways to push someone's thinking, such as testing the weakest claim, putting two clashing lines side by side, asking for a real case, or asking what would change their mind. Each says when it fits and how to ask it. The brain picks by what was just said, and does not simply go round the list.
 
@@ -73,7 +70,7 @@ Get a key from [Google AI Studio](https://aistudio.google.com/apikey). It stays 
 
 **Is the key working?** Open `/api/health?check=1`. It asks Gemini for one word and tells you in plain language.
 
-Optional settings: `GEMINI_MODEL` (default `gemini-3.8-flash`), `GEMINI_FALLBACK_MODEL` (used when the first is busy), `PORT` (default `3000`).
+Optional settings: `GEMINI_MODEL` (default `gemini-3.5-flash-lite`, chosen for speed), `GEMINI_FALLBACK_MODEL` (default `gemini-3.8-flash`, used when the first is busy or says nothing for 7 seconds), `PORT` (default `3000`).
 
 ## Put it on Cloudflare
 
@@ -92,7 +89,7 @@ Or add the secret in the dashboard: Workers & Pages, `yougpt`, Settings, Variabl
 
 `wrangler.jsonc` sets up the rest: the model is `gemini-3.5-flash-lite`, each chat lives in its own Durable Object and is deleted 30 days after its last message, and each visitor gets 20 messages a minute.
 
-One answer makes three Gemini calls, or five when the Checker sends everything back. Google's free plan has a limit per minute, so several people at once can reach it. The person then sees "YouGpt is busy right now".
+One answer makes one Gemini call, or two when someone asks to be given the answer. Google's free plan has a limit per minute, so several people at once can reach it. The person then sees "YouGpt is busy right now".
 
 ## Test
 
@@ -113,7 +110,7 @@ public/              the site: plain HTML, CSS and JS, no build step
   js/story.js        "How it works"
   js/api.js          talks to the server
 src/
-  brain.js           how it thinks: the notebook, and the think, write and check calls
+  brain.js           how it thinks: the notebook, the one call, and the second look
   moves.js           the ways to push someone's thinking, and what each step is for
   agents.js          the helpers, the no-answer rule, the steps
   session.js         one turn from start to finish, and the final page

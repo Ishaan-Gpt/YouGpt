@@ -4,9 +4,11 @@
 // environment (a Cloudflare secret in production). It is never logged,
 // stored, or sent anywhere except to Google in the x-goog-api-key header.
 
-const DEFAULT_MODEL = 'gemini-3.8-flash';
-const DEFAULT_FALLBACK = 'gemini-3.5-flash-lite';
+// The light model comes first because an answer has to be quick.
+const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
+const DEFAULT_FALLBACK = 'gemini-3.8-flash';
 const TIMEOUT_MS = 25_000;
+const FIRST_WORD_MS = 7_000; // slower than this, and the other model gets a try
 
 class GeminiError extends Error {
   constructor(code, message, status) {
@@ -24,17 +26,19 @@ function hasKey(env = process.env) {
   return Boolean(keyFrom(env));
 }
 
-// Thinking tokens count as output, so keep thinking short and the cap roomy.
-function thinkingFor(model, effort = 'low') {
+// Thinking takes time the person can feel, so ask for as little as each model allows.
+function thinkingFor(model) {
   if (/^gemini-2\.5-flash/.test(model)) return { thinkingBudget: 0 };
-  if (/^gemini-[3-9]/.test(model)) return { thinkingLevel: effort };
+  if (/^gemini-3.*lite|^gemini-3\.6-flash/.test(model)) return { thinkingLevel: 'minimal' };
+  if (/^gemini-[3-9]/.test(model)) return { thinkingLevel: 'low' };
   return null;
 }
+const plain = new Set(); // models that turned a setting down once: don't offer it again
 
-function buildBody({ system, user, schema, model, bare, effort }) {
-  const generationConfig = { maxOutputTokens: effort === 'medium' ? 6144 : 3072 };
+function buildBody({ system, user, schema, model, bare }) {
+  const generationConfig = { maxOutputTokens: 2048 };
   if (!bare) {
-    const thinkingConfig = thinkingFor(model, effort);
+    const thinkingConfig = thinkingFor(model);
     if (thinkingConfig) generationConfig.thinkingConfig = thinkingConfig;
     if (schema) generationConfig.responseFormat = { text: { mimeType: 'APPLICATION_JSON', schema } };
   }
@@ -45,60 +49,107 @@ function buildBody({ system, user, schema, model, bare, effort }) {
   };
 }
 
-async function callOnce({ model, key, fetchImpl, ...ask }) {
+async function open({ model, key, fetchImpl, stream, ...ask }) {
   let res;
+  const late = new AbortController();
+  const timer = setTimeout(() => late.abort(), stream ? FIRST_WORD_MS : TIMEOUT_MS);
   try {
     res = await fetchImpl(
-      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:${stream ? 'streamGenerateContent?alt=sse' : 'generateContent'}`,
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-        body: JSON.stringify(buildBody({ model, ...ask })),
-        signal: AbortSignal.timeout(TIMEOUT_MS),
+        body: JSON.stringify(buildBody({ model, bare: plain.has(model), ...ask })),
+        signal: late.signal,
       }
     );
   } catch {
+    clearTimeout(timer);
     throw new GeminiError('down', 'Gemini did not answer in time.', 0);
   }
-  if (!res.ok) {
-    const detail = await res.text().catch(() => '');
-    if (res.status === 401 || res.status === 403 || /API_KEY_INVALID|API key not valid|API key expired/i.test(detail)) {
-      throw new GeminiError('key', 'Google turned the Gemini key away.', res.status);
-    }
-    throw new GeminiError(res.status === 429 ? 'busy' : 'down', `Gemini answered ${res.status}.`, res.status);
+  if (res.ok) return { res, timer };
+  clearTimeout(timer);
+  const detail = await res.text().catch(() => '');
+  if (res.status === 401 || res.status === 403 || /API_KEY_INVALID|API key not valid|API key expired/i.test(detail)) {
+    throw new GeminiError('key', 'Google turned the Gemini key away.', res.status);
   }
+  throw new GeminiError(res.status === 429 ? 'busy' : 'down', `Gemini answered ${res.status}.`, res.status);
+}
+
+const textOf = (data) => (data?.candidates?.[0]?.content?.parts || []).filter((x) => !x.thought).map((x) => x.text || '').join('');
+function empty(data) {
+  if (data?.promptFeedback?.blockReason || /SAFETY|PROHIBITED|BLOCKLIST/.test(data?.candidates?.[0]?.finishReason || '')) {
+    return new GeminiError('refused', 'Gemini would not answer that.', 200);
+  }
+  return new GeminiError('down', 'Gemini sent back an empty reply.', 200);
+}
+
+async function callOnce(ask) {
+  const { res, timer } = await open(ask);
   const data = await res.json().catch(() => ({}));
-  const candidate = data.candidates?.[0];
-  const text = (candidate?.content?.parts || [])
-    .filter((p) => !p.thought)
-    .map((p) => p.text || '')
-    .join('')
-    .trim();
-  if (!text) {
-    if (data.promptFeedback?.blockReason || /SAFETY|PROHIBITED|BLOCKLIST/.test(candidate?.finishReason || '')) {
-      throw new GeminiError('refused', 'Gemini would not answer that.', 200);
-    }
-    throw new GeminiError('down', 'Gemini sent back an empty reply.', 200);
-  }
+  clearTimeout(timer);
+  const text = textOf(data).trim();
+  if (!text) throw empty(data);
   return text;
 }
 
-/** One question to Gemini. Falls back to a lighter model when the first is busy or gone. */
-async function generate({ system, user, schema, effort, env = process.env, fetchImpl = fetch }) {
+/** Calls onText with everything written so far, each time a piece arrives. Resolves with the whole text. */
+async function streamOnce({ onText, ...ask }) {
+  const { res, timer } = await open({ ...ask, stream: true });
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let rest = ''; let text = ''; let last = null;
+  const stop = setTimeout(() => reader.cancel().catch(() => {}), TIMEOUT_MS);
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      rest += done ? '\n' : decoder.decode(value, { stream: true });
+      const lines = rest.split(/\r?\n/);
+      rest = lines.pop();
+      for (const line of lines) {
+        if (!line.startsWith('data:')) continue;
+        try { last = JSON.parse(line.slice(5)); } catch { continue; }
+        const piece = textOf(last);
+        if (!piece) continue;
+        clearTimeout(timer);
+        text += piece;
+        onText(text);
+      }
+      if (done) break;
+    }
+  } catch {
+    if (!text) throw new GeminiError('down', 'The line to Gemini dropped.', 0);
+  } finally {
+    clearTimeout(timer); clearTimeout(stop);
+  }
+  if (!text.trim()) throw empty(last);
+  return text;
+}
+
+/** Try the first model, and the second when the first is busy, slow or gone. */
+async function withFallback(call, { env = process.env, fetchImpl = fetch, ...rest }) {
   const key = keyFrom(env);
   if (!key) throw new GeminiError('key', 'GEMINI_API_KEY is not set.', 0);
   const first = env.GEMINI_MODEL || DEFAULT_MODEL;
   const second = env.GEMINI_FALLBACK_MODEL || (first === DEFAULT_FALLBACK ? DEFAULT_MODEL : DEFAULT_FALLBACK);
-  const ask = { key, fetchImpl, system, user, schema, effort };
+  const ask = { key, fetchImpl, ...rest };
   try {
-    return await callOnce({ ...ask, model: first });
+    return await call({ ...ask, model: first });
   } catch (err) {
     if (err.code === 'key' || err.code === 'refused') throw err;
-    // 400: this model may not know a setting, so ask again without the extras.
-    if (err.status === 400) return callOnce({ ...ask, model: first, bare: true });
-    return callOnce({ ...ask, model: second });
+    // 400: this model may not know a setting, so ask again without the extras, and remember that.
+    if (err.status === 400 && !plain.has(first)) {
+      plain.add(first);
+      return call({ ...ask, model: first });
+    }
+    return call({ ...ask, model: second });
   }
 }
+
+/** One question to Gemini, answered in one piece. */
+const generate = (ask) => withFallback(callOnce, ask);
+/** One question to Gemini, answered word by word through onText. */
+const stream = (ask) => withFallback(streamOnce, ask);
 
 /** Models sometimes wrap JSON in a fence or a sentence. Returns null if there is none. */
 function readJson(text) {
@@ -113,4 +164,4 @@ function readJson(text) {
   }
 }
 
-module.exports = { generate, hasKey, readJson, GeminiError, DEFAULT_MODEL, DEFAULT_FALLBACK };
+module.exports = { generate, stream, hasKey, readJson, GeminiError, DEFAULT_MODEL, DEFAULT_FALLBACK };
