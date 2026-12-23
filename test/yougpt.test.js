@@ -55,7 +55,8 @@ test('demo mode turn asks a question and records history', async () => {
   const result = await nextTurn(session, 'I think the problem is distribution.');
   assert.equal(result.mode, 'demo');
   assert.match(result.message.text, /\?/);
-  assert.equal(session.history.length, 2);
+  assert.equal(session.turns.length, 1);
+  assert.equal(session.turns[0].text, 'I think the problem is distribution.');
   assert.equal(session.userTurns, 1);
 });
 
