@@ -1,7 +1,7 @@
 {
   "name": "yougpt",
   "version": "0.2.0",
-  "description": "YouGpt: you are the GPT. Agents outsource the thinking to you.",
+  "description": "Other AI gives you answers. YouGpt asks you questions until you find your own.",
   "private": true,
   "type": "commonjs",
   "engines": { "node": ">=20" },

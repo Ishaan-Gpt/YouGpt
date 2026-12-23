@@ -132,7 +132,7 @@
   function show(inChat) {
     app.classList.toggle('in-chat', inChat);
     welcome.hidden = inChat; thread.hidden = !inChat; $('[data-steps]').hidden = !inChat;
-    say.placeholder = inChat ? 'Type your answer here' : 'Type your problem here';
+    say.placeholder = inChat ? 'Type your answer' : 'Type your problem';
     var c = inChat && chats().find(function (x) { return x.id === chat.id; });
     document.title = c ? c.title.slice(0, 40) + ' - YouGpt' : 'YouGpt: it asks, you think';
     showSteps();

@@ -60,6 +60,8 @@ svg { display: block; }
 .top-how { margin-left: auto; min-height: 44px; display: inline-flex; align-items: center; padding: 0 8px; font-weight: 500; text-decoration: none; }
 .in-chat .top-how { display: none; }
 .steps { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 10px; border-radius: 12px; font-size: 16px; font-weight: 500; }
+.steps { min-width: 0; }
+.steps-now { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .steps:hover { background: var(--field); }
 .steps-bar { display: flex; gap: 4px; }
 .steps-bar i { width: 22px; height: 6px; border-radius: 3px; background: var(--line); transition: background-color .5s; }
@@ -143,8 +145,10 @@ mark { background: var(--yours); color: inherit; padding: .04em .28em; margin: 0
 
 /* ---------- the welcome and the story ---------- */
 .hero { min-height: 100cqh; padding: 12px 20px 20px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
-.hero-pal { width: clamp(104px, 20cqh, 176px); }
-.hero h1 { margin-top: 18px; font-size: clamp(36px, 5.6cqw, 64px); letter-spacing: -.035em; line-height: 1.02; max-width: 12em; }
+.hero-pals { display: flex; align-items: flex-end; justify-content: center; }
+.hero-pals .pal { width: clamp(36px, min(9.5cqh, 13cqw), 84px); margin: 0 -2px; }
+.hero-pals .hero-pal { width: clamp(88px, min(21cqh, 31cqw), 184px); margin: 0 6px; }
+.hero h1 { margin-top: 18px; font-size: clamp(36px, 5.6cqw, 64px); letter-spacing: -.035em; line-height: 1.02; max-width: 10em; }
 .lead { margin-top: 16px; max-width: 31em; font-size: clamp(18px, 2cqw, 20px); line-height: 1.45; color: #45433d; }
 .starters { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 26px; max-width: 760px; }
 .starters button { min-height: 44px; padding: 8px 18px; border-radius: 22px; background: var(--yours-soft); font-size: 16px; line-height: 1.3; transition: background-color .2s, transform .25s var(--ease); }
@@ -319,7 +323,7 @@ mark { background: var(--yours); color: inherit; padding: .04em .28em; margin: 0
 }
 @media (max-width: 640px) {
   .steps { padding: 0 4px; gap: 10px; }
-  .steps-bar i { width: 10px; }
+  .steps-bar { display: none; }
   .steps-now { font-size: 15px; }
   .finish { padding: 0 16px; }
   .dock { padding: 0 12px max(8px, env(safe-area-inset-bottom)); }
@@ -341,7 +345,7 @@ mark { background: var(--yours); color: inherit; padding: .04em .28em; margin: 0
 /* When the phone keyboard is up, keep the question in view and drop the small print. */
 @media (max-height: 520px) {
   .mode { display: none; }
-  .hero-pal { width: 72px; }
+  .hero-pals .hero-pal { width: 72px; } .hero-pals .pal { width: 36px; }
   .talk-note { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {

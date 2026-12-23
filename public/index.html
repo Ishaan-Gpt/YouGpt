@@ -69,7 +69,13 @@
         <!-- Shown when no chat is open -->
         <div id="welcome">
           <section class="hero">
-            <span class="pal hero-pal" data-pal="you" data-look></span>
+            <div class="hero-pals">
+              <span class="pal" data-pal="why" data-look></span>
+              <span class="pal" data-pal="doubt" data-look></span>
+              <span class="pal hero-pal" data-pal="you" data-look></span>
+              <span class="pal" data-pal="numbers" data-look></span>
+              <span class="pal" data-pal="example" data-look></span>
+            </div>
             <h1>What do you need to figure out?</h1>
             <p class="lead">Tell YouGpt your problem. It won’t give you the answer. It asks you simple questions until you find your own.</p>
             <div class="starters" id="starters">
@@ -149,7 +155,7 @@
             <details><summary>How does a chat start and end?</summary><p>It starts when you send your first message. It ends when you tap Finish. Then you get one page made of your own sentences, and you can copy it.</p></details>
             <details><summary>Can I come back to a chat later?</summary><p>Yes. Open the menu and tap the chat. It opens where you stopped. There is no account, so your chats only show on the device you used.</p></details>
             <details><summary>How does voice work?</summary><p>Tap the microphone to say one message. Tap Talk for a spoken conversation: YouGpt asks out loud, then listens to you. Your browser turns your voice into text, and YouGpt keeps only the text.</p></details>
-            <details><summary>Who can see what I write?</summary><p>Anyone using this browser can open your chats, so delete the private ones. Your messages are sent to Google Gemini, the AI that writes the questions.</p></details>
+            <details><summary>Who can see what I write?</summary><p>Anyone using this browser can open your chats, so delete the private ones. Your messages are sent to Google Gemini, the AI that writes the questions. On Google’s free plan, Google may use them to improve its products.</p></details>
           </section>
 
           <section class="last">
@@ -169,7 +175,7 @@
         <p id="trouble" role="alert" hidden><span></span><button type="button" data-retry>Try again</button></p>
         <form id="composer" autocomplete="off">
           <label class="sr" for="say">Your message</label>
-          <textarea id="say" rows="1" maxlength="2000" placeholder="Type your problem here" enterkeyhint="send"></textarea>
+          <textarea id="say" rows="1" maxlength="2000" placeholder="Type your problem" enterkeyhint="send"></textarea>
           <p class="hearing" hidden><span class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span role="status">Listening. Speak now.</span></p>
           <div class="tools">
             <button type="button" class="plain" data-mic-cancel hidden>Cancel</button>
