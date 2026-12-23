@@ -3,9 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const { check } = require('../src/gate');
-const { AGENTS } = require('../src/agents');
 const practice = require('../src/practice');
-const { createSession } = require('../src/session');
 
 const theirWords = 'I want to build an app for hostel food. Everyone hates the mess food. I never asked anyone.';
 
@@ -46,18 +44,8 @@ test('the gate catches words they never said', () => {
 });
 
 test('every built-in question passes the gate', () => {
-  for (const agent of Object.values(AGENTS)) {
-    const session = createSession({ problem: theirWords });
-    session.marks = practice.sortWords(theirWords);
-    for (let i = 0; i < 3; i += 1) {
-      session.userTurns = i;
-      for (const smaller of [false, true]) {
-        const line = practice.ask(agent, session, theirWords, { smaller });
-        assert.deepEqual(check(line, { theirWords, agentId: agent.id }).reasons, [], `${agent.id}: ${line}`);
-      }
-      assert.deepEqual(check(agent.demo[i], { theirWords }).reasons, [], agent.demo[i]);
-    }
-  }
+  const lines = [...Object.values(practice.ANYTIME).flat(), ...Object.values(practice.TO_PERSON).flat(), ...practice.EASIER];
+  for (const [, line] of lines) assert.deepEqual(check(line, {}).reasons, [], line);
 });
 
 test('the listener sorts by rules and keeps the exact words', () => {

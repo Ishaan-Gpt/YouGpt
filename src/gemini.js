@@ -25,16 +25,16 @@ function hasKey(env = process.env) {
 }
 
 // Thinking tokens count as output, so keep thinking short and the cap roomy.
-function thinkingFor(model) {
+function thinkingFor(model, effort = 'low') {
   if (/^gemini-2\.5-flash/.test(model)) return { thinkingBudget: 0 };
-  if (/^gemini-[3-9]/.test(model)) return { thinkingLevel: 'low' };
+  if (/^gemini-[3-9]/.test(model)) return { thinkingLevel: effort };
   return null;
 }
 
-function buildBody({ system, user, schema, model, bare }) {
-  const generationConfig = { maxOutputTokens: 2048 };
+function buildBody({ system, user, schema, model, bare, effort }) {
+  const generationConfig = { maxOutputTokens: effort === 'medium' ? 6144 : 3072 };
   if (!bare) {
-    const thinkingConfig = thinkingFor(model);
+    const thinkingConfig = thinkingFor(model, effort);
     if (thinkingConfig) generationConfig.thinkingConfig = thinkingConfig;
     if (schema) generationConfig.responseFormat = { text: { mimeType: 'APPLICATION_JSON', schema } };
   }
@@ -84,12 +84,12 @@ async function callOnce({ model, key, fetchImpl, ...ask }) {
 }
 
 /** One question to Gemini. Falls back to a lighter model when the first is busy or gone. */
-async function generate({ system, user, schema, env = process.env, fetchImpl = fetch }) {
+async function generate({ system, user, schema, effort, env = process.env, fetchImpl = fetch }) {
   const key = keyFrom(env);
   if (!key) throw new GeminiError('key', 'GEMINI_API_KEY is not set.', 0);
   const first = env.GEMINI_MODEL || DEFAULT_MODEL;
   const second = env.GEMINI_FALLBACK_MODEL || (first === DEFAULT_FALLBACK ? DEFAULT_MODEL : DEFAULT_FALLBACK);
-  const ask = { key, fetchImpl, system, user, schema };
+  const ask = { key, fetchImpl, system, user, schema, effort };
   try {
     return await callOnce({ ...ask, model: first });
   } catch (err) {

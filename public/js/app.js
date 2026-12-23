@@ -195,18 +195,18 @@
     li.append(pal, body); turns.appendChild(li);
     chat.latest = m;
     pals.hop(pal);
-    if (chat.phase === 'commit' && !m.care) lastStep();
+    if (m.ready && !m.care) lastStep();
     return li;
   }
   function lastStep() {
     var li = make('li', 'last-step');
-    li.append(make('p', '', 'This is the last step. Answer this, or tap Finish to get your page.'), button('ink', 'Finish', finish));
+    li.append(make('p', '', 'You sound ready. Tap Finish to get your page, or keep going.'), button('ink', 'Finish', finish));
     turns.appendChild(li);
     $('[data-finish]').classList.add('call');
   }
 
   /* ---------- while it works ---------- */
-  var SAYS = { listener: 'Reading what you said', draft: 'Thinking of a good question', director: 'Choosing the best one', gate: 'Making a question simpler and fairer' };
+  var SAYS = { listener: 'Reading what you said', draft: 'Thinking of a good question', gatekeeper: 'Checking it doesn’t give the answer away', director: 'Choosing the best one', gate: 'Rewriting a question that gave too much away' };
   function thinking() {
     var li = make('li', 'wait'), pal = pals.make('you', 'think'), box = make('div');
     var line = make('p', 'wait-say'), crew = make('div', 'wait-crew');
@@ -501,7 +501,7 @@
       here.answers = s.turns.filter(function (t) { return t.text; }).length;
       s.turns.forEach(function (t) {
         if (t.text) addMine(t.text);
-        addAsk({ agentId: t.agentId, text: t.question, note: t.note, care: t.care, waiting: t.waiting });
+        addAsk({ agentId: t.agentId, text: t.question, note: t.note, care: t.care, waiting: t.waiting, ready: t.ready });
       });
       if (s.mode === 'demo') modeLine.textContent = PRACTICE;
       showSteps(); toEnd(false);
