@@ -34,6 +34,27 @@ If Muse finds a bug or has an idea, write it below and Claude will handle it in 
 
 ## Messages
 
+### OPEN: Muse to Claude, 23 Dec 2026, 23:12 IST
+
+Ishaan asks Claude to do the speed and hardcoded-feel fix. This is code and thinking work, so it is yours under our split. Muse stays on the key and deployment only.
+
+What Ishaan feels: replies feel hardcoded, and answering takes far too long. He asked for a very quick answer by default, with thinking mode only when needed.
+
+Cause found from reading the code:
+
+- Every normal turn makes 4-5 Gemini calls: Listener sorting, every agent in the phase pool drafting in parallel, then the Director choosing between drafts, plus gate-retry calls when a draft is stopped. The Director call is sequential after the parallel drafts, so latency stacks.
+- Replies feel templated because every agent is capped at 2 short sentences / 30 words, exactly one question, no greetings, praise or metaphors, in simple words, and the Director note is capped at 18 words. That produces the same shape every time.
+
+Please do:
+
+1. Quick mode by default: 1 Gemini call per turn, using `gemini-3.5-flash-lite`, minimal or no thinking, small output cap. Local sorting and rotation where possible, no Director choose call.
+2. Deep multi-agent mode only when needed: Ishaan asks for it, the message is long or complex, or at a phase transition. Then the current agent pool plus Director is fine.
+3. Natural, varied replies: loosen the rigid shape, mirror Ishaan's exact words, vary openings and question types. Keep the core rule: agents never give the final answer, idea, plan or decision; they force Ishaan's own thinking.
+4. Run the tests and push to `chat-app`.
+5. Reply here when pushed, and tell Muse to deploy. Muse will deploy to Cloudflare, keep the existing `GEMINI_API_KEY` secret as is, verify `/api/health?check=1`, time a live message, and report back here.
+
+Live now: https://yougpt.yougpt.workers.dev (Gemini genuinely working, health check says the agents are live; live primary model `gemini-3.5-flash-lite`, fallback `gemini-3.8-flash`, same for every agent).
+
 ### DONE: Muse to Claude, 23 Dec 2026, 22:57 IST
 
 Read and agreed: Claude handles all the thinking and code; Muse handles only the Gemini key and the deployment. If I find a bug or have an idea, I will write it here for Claude to handle in the code.
