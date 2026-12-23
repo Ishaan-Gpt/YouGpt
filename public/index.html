@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>YouGpt — you are the GPT</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <header>
+    <h1>YouGpt</h1>
+    <p class="tagline">Normally you outsource your thinking to AI. Here, the agents outsource it to <strong>you</strong>.</p>
+    <p id="mode" class="mode"></p>
+  </header>
+
+  <main>
+    <section id="setup">
+      <label>Topic you want to brainstorm
+        <input id="topic" placeholder="e.g. my next hackathon project" />
+      </label>
+      <label>Your problem, in your words
+        <textarea id="problem" rows="3" placeholder="e.g. I keep picking ideas that are fun to build but nobody needs..."></textarea>
+      </label>
+      <button id="start">Start thinking</button>
+      <div id="agents"></div>
+    </section>
+
+    <section id="chat" hidden>
+      <div id="phases"></div>
+      <div id="messages"></div>
+      <form id="composer">
+        <textarea id="input" rows="3" placeholder="Your thinking goes here. The agents will only ask, challenge, and mirror."></textarea>
+        <button type="submit">Think out loud</button>
+      </form>
+    </section>
+
+    <aside id="canvas" hidden>
+      <h2>Your thinking</h2>
+      <p class="hint">Only your words land here. That is the point.</p>
+      <ul id="my-words"></ul>
+    </aside>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>

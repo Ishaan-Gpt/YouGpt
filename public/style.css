@@ -1,0 +1,30 @@
+* { box-sizing: border-box; }
+body { font-family: system-ui, sans-serif; margin: 0; background: #0f1115; color: #e8eaf0; }
+header { padding: 2rem 1.5rem 0; max-width: 1100px; margin: auto; }
+h1 { font-size: 3rem; margin: 0; letter-spacing: -1px; }
+.tagline { color: #aab; max-width: 640px; }
+.mode { color: #f0b429; font-size: .85rem; }
+main { max-width: 1100px; margin: auto; padding: 1.5rem; display: grid; grid-template-columns: 1fr 320px; gap: 1.5rem; }
+#setup { grid-column: 1 / -1; }
+label { display: block; margin: 1rem 0; color: #aab; font-size: .9rem; }
+input, textarea { width: 100%; margin-top: .4rem; padding: .8rem; border-radius: 10px; border: 1px solid #333a47; background: #171b23; color: #e8eaf0; font: inherit; }
+button { background: #f0b429; color: #111; border: 0; padding: .8rem 1.4rem; border-radius: 10px; font-weight: 700; cursor: pointer; }
+button:disabled { opacity: .5; }
+#agents { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: .8rem; margin-top: 1.5rem; }
+.agent-card { background: #171b23; border: 1px solid #262d3a; border-radius: 12px; padding: 1rem; }
+.agent-card h3 { margin: .2rem 0; }
+.agent-card p { color: #99a; font-size: .85rem; margin: 0; }
+#phases { display: flex; gap: .5rem; flex-wrap: wrap; margin-bottom: 1rem; }
+.phase { border: 1px solid #333a47; border-radius: 999px; padding: .3rem .8rem; font-size: .8rem; color: #aab; cursor: pointer; background: none; }
+.phase.active { background: #f0b429; color: #111; font-weight: 700; }
+#messages { display: flex; flex-direction: column; gap: .8rem; min-height: 300px; }
+.msg { max-width: 85%; padding: .9rem 1.1rem; border-radius: 14px; white-space: pre-wrap; line-height: 1.5; }
+.msg.user { align-self: flex-end; background: #f0b429; color: #111; }
+.msg.agent { align-self: flex-start; background: #1c222e; border: 1px solid #2b3342; }
+.msg .who { font-size: .75rem; text-transform: uppercase; letter-spacing: .08em; opacity: .7; margin-bottom: .3rem; }
+#composer { display: flex; gap: .8rem; margin-top: 1rem; align-items: end; }
+#canvas { background: #141922; border: 1px solid #262d3a; border-radius: 14px; padding: 1rem; height: fit-content; }
+#canvas .hint { color: #889; font-size: .85rem; }
+#my-words { padding-left: 1.1rem; }
+#my-words li { margin: .6rem 0; line-height: 1.45; }
+@media (max-width: 800px) { main { grid-template-columns: 1fr; } }
