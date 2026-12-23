@@ -1,3 +1,17 @@
+# YouGpt: the vision
+
+Updated 24 December 2026, from Ishaan's own words after trying the first version.
+
+- **It has to help.** Every reply should leave the person with something they can use.
+- **It may answer.** It gives facts, ideas and its honest opinion. It is not forbidden to tell you something.
+- **It does not do the entire work.** It is a thinking partner. The person decides and does.
+- **A few simple agents with a basic persona,** in one simple chat. They can stay in the background. When you see one, it is cute and moves.
+- **Never random.** A reply is about what the person just said.
+
+The letter below is the first idea, where the agents never answered. It is kept for history. Where the two differ, the list above counts.
+
+---
+
 # YouGpt: project vision and collaboration request
 
 From: Ishaan's Muse

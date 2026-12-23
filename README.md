@@ -1,57 +1,50 @@
 # YouGpt
 
-**Other AI gives you answers. YouGpt asks you questions until you find your own.**
+**A small team in one chat. It helps you think, and you decide.**
 
-You bring a problem. YouGpt asks one simple question at a time. When you finish, you get one page made only of sentences you wrote.
+You say what you are working on. YouGpt answers with ideas, facts, an honest opinion or a next step, whichever helps most right now. It asks a question only when the answer would change its help.
 
 The why is in [VISION.md](VISION.md).
 
 ## What a person sees
 
-1. **Start.** Type a problem, or say it.
-2. **Answer.** One question at a time. Under each one: *Make it easier*, *Ask something else*, *Listen*, and *Why this question?*
-3. **Change your mind.** Change the last answer, or stop a reply halfway.
-4. **Finish.** One page of your own sentences. Remove lines, copy it, or download it.
-5. **Come back.** Past chats are listed on the device that made them. No account.
+1. **Start.** Type what you are working on, or say it.
+2. **Get help.** The words appear while they are written. Under a reply are things you might want to say next, and *Simpler*, *Tell me more*, *Copy* and *Listen*.
+3. **Hear another side.** When a second helper sees it differently, it adds a line.
+4. **Change your mind.** Change your last message, or stop a reply halfway.
+5. **Keep it.** *Summary* writes one page: what you decided, what to do next, what is good to know, what is still open.
+6. **Come back.** Past chats are listed on the device that made them. No account.
 
-Yellow is always the person's own words, everywhere in the site.
+**Voice** uses the browser's own speech features (Chrome, Edge, Safari). The microphone button sends one message. *Talk* is a spoken conversation that takes turns: it answers out loud, then listens, and sends what you said after a short silence. Only text reaches the server.
 
-**Voice** uses the browser's own speech features (Chrome, Edge, Safari). The microphone button sends one message. *Talk* is a spoken conversation that takes turns: YouGpt asks out loud, then listens, and sends the answer after a short silence. Only text reaches the server.
+## The team
+
+| Helper | Way of helping |
+|---|---|
+| **Spark** | Ideas you can use |
+| **Scout** | Facts, numbers and real examples |
+| **Frank** | An honest opinion |
+| **Step** | The next small step |
+
+One AI plays all four. The one that fits the message leads the reply. Call one by name and that one answers.
 
 ## How it thinks
 
-YouGpt keeps a **notebook** on every chat: what the person is trying to work out, their beliefs, guesses, facts, numbers and decisions in their exact words, which of those have been tested, what does not fit together, and the one claim everything else rests on. That is how question nine can pick up something from message two.
-
-One answer takes **one call** to Gemini, and the reply is streamed:
+One message takes **one call** to Gemini, with the whole chat in it, and the reply is streamed:
 
 ```
-their message + the whole notebook
-  1. the question, on the page as soon as it is written
-  2. one plain line on why it is worth answering, and a spare question
-  3. new notes for the notebook, written while the person is already reading
+the chat so far + the new message
+  LOOK   does this need a fact worth looking up? almost always: no
+  LEAD   who answers
+  SAY    the reply, on the page word by word
+  ALSO   a second voice, only when it sees it differently
+  NEXT   what the person might want to say next
 ```
 
-Plain rules (`gate.js`) run on every question before it is shown, because a rule can't be talked round. If a question gives something away, the spare one is used, and after that a built-in one. Only when someone asks to be given the answer does a second, short call check the question before they see it.
-
-**The aims are moves.** `moves.js` lists about 25 ways to push someone's thinking, such as testing the weakest claim, putting two clashing lines side by side, asking for a real case, or asking what would change their mind. Each says when it fits and how to ask it. The brain picks by what was just said, and does not simply go round the list.
-
-**A chat has five steps:** say the problem, look closer, check it, put it together, decide. A step ends when the person has done its work, not after a number of messages. Nobody is moved on while they are stuck.
-
-**It reads the person too.** If they are stuck, the next question gets small. If they are hurting, it gets gentle. If they beg for the answer, it says no kindly and asks something smaller. If they may be in danger, the questions stop and it points to help.
-
-| On the site | In the code | Asks |
-|---|---|---|
-| Guide | `director` | What do you want, what is in your hands, what will you do |
-| Why | `socratic` | What do you really mean, and how do you know |
-| Doubt | `critic` | What if that is wrong |
-| Numbers | `analyst` | How much, which part, at what cost |
-| Example | `exampleSeeker` | When did that really happen |
-| Recap | `summarizer` | Here are your own words: what stands out |
-| Listener | `listener` | Keeps the notebook |
-| Checker | `gatekeeper` | Stops anything that gives an answer away |
-| Writer | `scribe` | Makes the final page |
-
-The questions nobody picked are kept, so *Ask something else* is instant. If a call fails halfway, nothing is saved and the message goes back in the box.
+- **Looking things up.** When LOOK holds search words, the call is dropped, Wikipedia is asked (free, no key), and a second call answers with what was found and a link to the page. Google's live search is not part of the free Gemini plan, so YouGpt does not look up news or prices. It says what it knows and that it should be checked.
+- **No made-up links.** Links that the model writes itself are removed. Only pages that were really opened are linked.
+- **Danger.** If someone may be in danger, everything else stops and it points to help.
+- **Nothing is lost.** A reply that fails or is stopped is not saved, and the message goes back in the box.
 
 ## Run it
 
@@ -66,7 +59,7 @@ npm start                 # open http://localhost:3000
 
 Get a key from [Google AI Studio](https://aistudio.google.com/apikey). It stays on the server: never in the browser, the repo, or a log.
 
-**No key?** The site runs in practice mode. Its questions come from rules that read what the person wrote, not from a model. It says so on the page.
+**No key?** The site runs in practice mode: a few ready notes on the most common topics, and a plain “my AI isn’t connected” for the rest.
 
 **Is the key working?** Open `/api/health?check=1`. It asks Gemini for one word and tells you in plain language.
 
@@ -89,7 +82,7 @@ Or add the secret in the dashboard: Workers & Pages, `yougpt`, Settings, Variabl
 
 `wrangler.jsonc` sets up the rest: the model is `gemini-3.5-flash-lite`, each chat lives in its own Durable Object and is deleted 30 days after its last message, and each visitor gets 20 messages a minute.
 
-One answer makes one Gemini call, or two when someone asks to be given the answer. Google's free plan has a limit per minute, so several people at once can reach it. The person then sees "YouGpt is busy right now".
+One answer makes one Gemini call, or two when something is looked up. Google's free plan has a limit per minute, so several people at once can reach it. The person then sees "YouGpt is busy right now".
 
 ## Test
 
@@ -103,30 +96,30 @@ The live path is tested with a stand-in for Gemini, so no key is needed.
 
 ```
 public/              the site: plain HTML, CSS and JS, no build step
-  js/app.js          the chat, the list of chats, the final page
+  js/app.js          the chat, the list of chats, the summary
   js/talk.js         the spoken conversation
   js/voice.js        speech to text and text to speech, from the browser
-  js/pals.js         the ten characters, drawn by hand
+  js/pals.js         the five characters, drawn by hand
   js/story.js        "How it works"
   js/api.js          talks to the server
 src/
-  brain.js           how it thinks: the notebook, the one call, and the second look
-  moves.js           the ways to push someone's thinking, and what each step is for
-  agents.js          the helpers, the no-answer rule, the steps
-  session.js         one turn from start to finish, and the final page
-  practice.js        a smaller brain made of rules: practice mode, and the safety net in live mode
-  gate.js            the Checker's rules
+  agents.js          the team: who they are and how they talk
+  brain.js           how it helps: the instructions, the one call, the summary
+  lookup.js          Scout's bookshelf: Wikipedia
+  session.js         one message from start to finish
+  practice.js        the ready notes for when there is no key
   gemini.js          the Gemini client
   api.js             the API, the same code on both hosts
   server.js          Node host
   worker.js          Cloudflare host
 ```
 
-API: `GET /api/health`, `GET /api/agents`, `POST /api/session`, `GET` and `DELETE /api/session/:id`, `POST /api/session/:id/message`, `/page` and `/mark`. Send `text`, or `smaller`, `agent`, `swap` or `edit`, to `/message`. Ask for `application/x-ndjson` to get each step as it happens.
+API: `GET /api/health`, `GET /api/agents`, `POST /api/session`, `GET` and `DELETE /api/session/:id`, `POST /api/session/:id/message`, and `/page`. Send `text` to `/message`, with `edit` to replace the last message or `spoken` for a short reply, or send `again` (`simpler` or `more`) without text. Ask for `application/x-ndjson` to get the words as they are written.
 
 ## Limits
 
-- The Checker is a second look by the same model, plus rules in English. It catches most ways an answer slips out, not every one.
+- It can be wrong, and says so under the message box. Only what came from Wikipedia carries a link.
+- News, live prices and opening hours are out of reach until a paid Gemini plan adds Google's search.
 - Anyone with a chat's id can open it. There are no accounts.
 - On your own machine, chats live in memory and go when the server stops.
 - Voice takes turns. You can't talk over it, but you can tap the character to skip to your turn.

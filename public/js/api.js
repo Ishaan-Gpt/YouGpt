@@ -22,12 +22,11 @@
 
   var http = {
     agents: function () { return get('/agents'); },
-    create: function (problem) { return post('/session', { problem: problem }); },
+    create: function () { return post('/session'); },
     load: function (id) { return get('/session/' + id); },
     page: function (id) { return post('/session/' + id + '/page'); },
-    mark: function (id, mark, dropped) { return post('/session/' + id + '/mark', { id: mark, dropped: dropped }); },
     erase: function (id) { return get('/session/' + id, { method: 'DELETE' }); },
-    /** One answer in, each step as it happens, then the question. */
+    /** One message in, the words as they are written, then the whole reply. */
     message: async function (id, body, onStep, signal) {
       var res = await send('/session/' + id + '/message', {
         method: 'POST', body: JSON.stringify(body), signal: signal,

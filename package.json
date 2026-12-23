@@ -1,7 +1,7 @@
 {
   "name": "yougpt",
-  "version": "0.2.0",
-  "description": "Other AI gives you answers. YouGpt asks you questions until you find your own.",
+  "version": "0.3.0",
+  "description": "A small team in one chat. It helps you think, and you decide.",
   "private": true,
   "type": "commonjs",
   "engines": { "node": ">=20" },

@@ -1,4 +1,4 @@
-/* The chat: arrive, answer one question at a time, leave, come back, finish with your page. */
+/* The chat: arrive, talk with the team, leave, come back, keep a summary. */
 (function () {
   'use strict';
   var api = window.YouGptApi, pals = window.YouGptPals, voice = window.YouGptVoice;
@@ -19,19 +19,10 @@
   var app = $('#app'), scroller = $('#scroll'), welcome = $('#welcome'), thread = $('#thread'), turns = $('#turns');
   var form = $('#composer'), say = $('#say'), trouble = $('#trouble'), modeLine = $('#mode');
   var sendBtn = $('.send[type=submit]'), stopBtn = $('[data-stop]'), micBtn = $('[data-mic]'), talkBtn = $('[data-talk]'), micCancel = $('[data-mic-cancel]');
-
-  var STEPS = {
-    frame: ['Say the problem', 'Tell YouGpt what you need to figure out.'],
-    diverge: ['Look closer', 'Add details, numbers and real examples.'],
-    challenge: ['Check it', 'Look for what could be wrong.'],
-    converge: ['Put it together', 'Look back at what you have said.'],
-    commit: ['Decide', 'Say what you will do. Then tap Finish.']
-  };
-  var ORDER = Object.keys(STEPS);
-  var PRACTICE = 'Practice mode: simple questions only, until the AI is connected.';
+  var PRACTICE = 'Practice mode: a few ready notes only, until the AI is connected.';
 
   // The open chat. A new object each time, so late replies never land in the wrong one.
-  function blank() { return { id: null, answers: 0, marks: [], phase: 'frame', busy: null, last: null, latest: null }; }
+  function blank() { return { id: null, answers: 0, busy: null, last: null, latest: null }; }
   var chat = blank();
   var waiting = {}; // chat id -> the reply still on its way
 
@@ -42,8 +33,9 @@
     clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.classList.remove('on'); }, 2600);
   }
   function copy(text) {
-    if (!navigator.clipboard) return toast('This browser won’t let the page copy. Select the text and copy it yourself.');
-    navigator.clipboard.writeText(text).then(function () { toast('Copied.'); }, function () { toast('This browser won’t let the page copy. Select the text and copy it yourself.'); });
+    var no = 'This browser won’t let the page copy. Select the text and copy it yourself.';
+    if (!navigator.clipboard) return toast(no);
+    navigator.clipboard.writeText(text).then(function () { toast('Copied.'); }, function () { toast(no); });
   }
   function toEnd(smooth) {
     requestAnimationFrame(function () { scroller.scrollTo({ top: scroller.scrollHeight, behavior: smooth && !calm ? 'smooth' : 'auto' }); });
@@ -115,115 +107,127 @@
   if (narrow.addEventListener) narrow.addEventListener('change', function () { menu(false); });
 
   /* ---------- where you are ---------- */
-  function showSteps() {
-    var now = Math.max(0, ORDER.indexOf(chat.phase));
-    $$('.steps-bar i').forEach(function (x, i) { x.classList.toggle('on', i <= now); });
-    $('.steps-now').textContent = 'Step ' + (now + 1) + ' of 5: ' + STEPS[ORDER[now]][0];
-    var list = $('#steps-list ol'); list.textContent = '';
-    ORDER.forEach(function (id, i) {
-      var li = make('li', i === now ? 'on' : ''); li.append(make('b', '', STEPS[id][0]), document.createTextNode(STEPS[id][1])); list.appendChild(li);
-    });
-    $('[data-finish]').hidden = thread.hidden || !chat.marks.length;
-  }
-  function stepsOpen(open) { $('#steps-list').hidden = !open; $('[data-steps]').setAttribute('aria-expanded', String(open)); }
-  $('[data-steps]').addEventListener('click', function (e) { e.stopPropagation(); stepsOpen($('#steps-list').hidden); });
-  document.addEventListener('click', function (e) { if (!e.target.closest('#steps-list')) stepsOpen(false); });
-
   function show(inChat) {
     app.classList.toggle('in-chat', inChat);
-    welcome.hidden = inChat; thread.hidden = !inChat; $('[data-steps]').hidden = !inChat;
-    say.placeholder = inChat ? 'Type your answer' : 'Type your problem';
+    welcome.hidden = inChat; thread.hidden = !inChat;
     var c = inChat && chats().find(function (x) { return x.id === chat.id; });
-    document.title = c ? c.title.slice(0, 40) + ' - YouGpt' : 'YouGpt: it asks, you think';
-    showSteps();
+    document.title = c ? c.title.slice(0, 40) + ' - YouGpt' : 'YouGpt: a small team that helps you think';
+    offerSummary();
   }
+  function offerSummary() { $('[data-finish]').hidden = thread.hidden || chat.answers < 2; }
 
   /* ---------- drawing the conversation ---------- */
-  // The person's own words are always on yellow, wherever they show up.
-  function withQuotes(el, text) {
-    text.split(/(“[^”]+”)/).forEach(function (part) {
-      if (part[0] === '“') el.appendChild(make('mark', '', part.slice(1, -1)));
-      else if (part) el.appendChild(document.createTextNode(part));
+  /** The few marks a reply may use: paragraphs, lists, **bold**, `code` and fences. Always set as text, never as HTML. */
+  function inline(el, text) {
+    text.split(/(\*\*[^*\n]+\*\*|`[^`\n]+`)/).forEach(function (part) {
+      if (/^\*\*.+\*\*$/.test(part)) el.appendChild(make('strong', '', part.slice(2, -2)));
+      else if (/^`.+`$/.test(part)) el.appendChild(make('code', '', part.slice(1, -1)));
+      else if (part) el.appendChild(document.createTextNode(part.replace(/\*\*/g, '')));
     });
     return el;
   }
-  function questionBody(text) {
-    var box = make('div', 'question'), list = null;
-    text.split(/\n+/).forEach(function (line) {
-      var item = line.match(/^\s*(?:[-*•]|\d+[.)])\s+(.*)$/);
+  function rich(text) {
+    var out = document.createDocumentFragment(), list = null, para = null, code = null;
+    text.split('\n').forEach(function (line) {
+      if (/^\s*```/.test(line)) {
+        if (code) code = null; else { code = make('code'); var pre = make('pre'); pre.appendChild(code); out.appendChild(pre); }
+        list = para = null; return;
+      }
+      if (code) { code.textContent += (code.textContent ? '\n' : '') + line; return; }
+      var item = line.match(/^\s*(?:([-*•])|(\d+)[.)])\s+(.*)$/);
       if (item) {
-        if (!list) { list = make('ul'); box.appendChild(list); }
-        var li = make('li'); li.appendChild(make('mark', '', item[1].replace(/^[“"]|[”"]$/g, ''))); list.appendChild(li);
-      } else if (line.trim()) { list = null; box.appendChild(withQuotes(make('p'), line.trim())); }
+        var tag = item[1] ? 'UL' : 'OL';
+        if (!list || list.tagName !== tag) { list = make(tag.toLowerCase()); if (item[2]) list.start = +item[2]; out.appendChild(list); }
+        list.appendChild(inline(make('li'), item[3])); para = null;
+      } else if (!line.trim()) { para = null; }
+      else if (para) { para.appendChild(make('br')); inline(para, line.trim()); }
+      else { list = null; para = inline(make('p'), line.trim()); out.appendChild(para); }
     });
-    return box;
+    return out;
   }
+  function plain(text) { return text.replace(/\*\*|```\w*\n?|`/g, '').trim(); }
+
   function addMine(text) {
     $$('.mine.latest', turns).forEach(function (t) { t.classList.remove('latest'); });
     var li = make('li', 'turn mine latest');
     li.appendChild(make('span', 'sr', 'You said:'));
     li.appendChild(make('p', 'words', text));
-    var b = button('change', 'Change my answer', function () { change(text); });
+    var b = button('change', 'Change', function () { change(text); });
+    b.setAttribute('aria-label', 'Change this message');
     b.prepend(icon('pen')); li.appendChild(b);
     turns.appendChild(li);
     return li;
   }
-  function addAsk(m) {
-    $$('.ask.latest, .last-step', turns).forEach(function (t) { if (t.classList.contains('last-step')) t.remove(); else t.classList.remove('latest'); });
-    var li = make('li', 'turn ask latest'), body = make('div');
-    var pal = pals.make('you'); pal.dataset.look = '';
-    body.appendChild(make('span', 'sr', 'YouGpt asks:'));
-    body.appendChild(questionBody(m.text));
+  /** A reply starts with whoever leads it. The words are filled in as they arrive. */
+  function addReply(lead) {
+    $$('.theirs.latest', turns).forEach(function (t) { t.classList.remove('latest'); });
+    var li = make('li', 'turn theirs latest'), body = make('div');
+    var pal = pals.make(lead, 'talk');
+    body.append(make('p', 'name', pals.cast[lead].name), make('div', 'reply'));
+    li.setAttribute('aria-busy', 'true');
+    li.append(pal, body); turns.appendChild(li);
+    pals.hop(pal);
+    return li;
+  }
+  function write(li, text) { $('.reply', li).replaceChildren(rich(text)); }
+  /** Everything that comes after the words: a second voice, where a fact came from, and what to do next. */
+  function complete(li, m) {
+    var pal = $('.pal', li), body = li.lastChild;
+    pal.removeAttribute('data-mood'); pal.dataset.look = '';
+    li.removeAttribute('aria-busy');
+    write(li, m.text);
+    if (m.sources.length) {
+      var from = make('p', 'sources', 'Looked up on Wikipedia: ');
+      m.sources.forEach(function (s, i) {
+        if (!/^https:\/\//.test(s.url)) return;
+        var a = make('a', '', s.title); a.href = s.url; a.target = '_blank'; a.rel = 'noopener';
+        from.append(i ? ', ' : '', a);
+      });
+      body.appendChild(from);
+    }
+    if (m.also) {
+      var also = make('div', 'also'), words = make('div');
+      words.append(make('p', 'name', pals.cast[m.also.id].name), inline(make('p'), m.also.text));
+      also.append(pals.make(m.also.id), words); body.appendChild(also);
+    }
     if (!m.care) {
+      if (m.next.length) {
+        var next = make('div', 'next'); next.setAttribute('role', 'group'); next.setAttribute('aria-label', 'You could say');
+        m.next.forEach(function (t) { next.appendChild(button('', t, function () { answer({ text: t }); })); });
+        body.appendChild(next);
+      }
       var acts = make('div', 'acts');
-      acts.appendChild(button('', 'Make it easier', function () { answer({ smaller: true }); }));
-      acts.appendChild(button('', 'Ask something else', function () { another(); }));
+      acts.append(button('', 'Simpler', function () { answer({ again: 'simpler' }); }), button('', 'Tell me more', function () { answer({ again: 'more' }); }));
+      acts.appendChild(button('', 'Copy', function () { copy(plain(m.text)); }));
       if (voice.canSpeak) {
-        var hear = button('', 'Listen', function () {
+        acts.appendChild(button('', 'Listen', function () {
           pal.dataset.mood = 'talk';
-          voice.speak(m.text).then(function () { pal.removeAttribute('data-mood'); });
-        });
-        hear.prepend(icon('sound')); acts.appendChild(hear);
+          voice.speak(plain(m.text)).then(function () { pal.removeAttribute('data-mood'); });
+        }));
       }
       body.appendChild(acts);
     }
-    li.append(pal, body); turns.appendChild(li);
-    if (m.note && !m.care) why(li, m.note);
     chat.latest = m;
-    pals.hop(pal);
-    if (m.ready && !m.care) lastStep();
-    return li;
-  }
-  function why(li, note) {
-    var old = $('.reason p', li);
-    if (old) { old.textContent = note; return; }
-    var d = make('details', 'reason');
-    d.append(make('summary', '', 'Why this question?'), make('p', '', note));
-    li.lastChild.appendChild(d);
-  }
-  function lastStep() {
-    var li = make('li', 'last-step');
-    li.append(make('p', '', 'You sound ready. Tap Finish to get your page, or keep going.'), button('ink', 'Finish', finish));
-    turns.appendChild(li);
-    $('[data-finish]').classList.add('call');
   }
 
   /* ---------- while it works ---------- */
-  // Usually about a second, so there is nothing to read here: YouGpt thinks, and three helpers hop.
   function thinking() {
-    var li = make('li', 'wait'), box = make('div');
+    var li = make('li', 'wait'), box = make('div'), pal = pals.make('you', 'think');
     var line = make('p', 'wait-say', 'Thinking'), crew = make('div', 'wait-crew');
     line.setAttribute('role', 'status'); crew.setAttribute('aria-hidden', 'true');
-    pals.order.slice().sort(function () { return Math.random() - 0.5; }).slice(0, 3).forEach(function (id) { crew.appendChild(pals.make(id, 'busy')); });
-    box.append(line, crew); li.append(pals.make('you', 'think'), box); turns.appendChild(li);
-    var slow = setTimeout(function () { line.textContent = 'Still thinking. This one is taking longer than usual.'; }, 6000);
-    return { remove: function () { clearTimeout(slow); li.remove(); } };
+    pals.order.forEach(function (id) { crew.appendChild(pals.make(id, 'busy')); });
+    box.append(line, crew); li.append(pal, box); turns.appendChild(li);
+    var slow = setTimeout(function () { line.textContent = 'Still thinking. This one is taking longer than usual.'; }, 7000);
+    return {
+      look: function (query) { clearTimeout(slow); crew.remove(); pals.become(pal, 'scout'); line.textContent = 'Scout is looking up “' + query + '”'; },
+      remove: function () { clearTimeout(slow); li.remove(); }
+    };
   }
 
-  /* ---------- one answer ---------- */
+  /* ---------- one message ---------- */
   function setBusy(on) {
     form.classList.toggle('busy', on);
-    $$('.acts button, .change, [data-finish], .last-step button').forEach(function (b) { b.disabled = on; });
+    $$('.next button, .acts button, .change, [data-finish]').forEach(function (b) { b.disabled = on; });
     tools();
   }
   function tools() {
@@ -235,16 +239,15 @@
     micCancel.hidden = !hears;
   }
 
-  /** A place on the server for this chat, asked for early so the first answer doesn't wait for it. */
+  /** A place on the server for this chat, asked for early so the first message doesn't wait for it. */
   function prepare() {
     if (chat.id || chat.making) return;
     var here = chat;
-    here.making = api.create('');
+    here.making = api.create();
     here.making.catch(function () { here.making = null; });
   }
 
-  /** Send something. Resolves with the next question, or null if it didn't work out.
-      The question shows as soon as it is written. What the server still notes down after that arrives quietly. */
+  /** Send something. The words show while they are being written. Resolves with the whole reply, or null if it didn't work out. */
   async function answer(ask) {
     if (chat.busy) return null;
     hush();
@@ -259,52 +262,38 @@
     here.busy = stop; setBusy(true);
     var wait = thinking(); toEnd(true);
 
+    function hear(e) {
+      if (chat !== here || stop.signal.aborted) return;
+      if (e.type === 'look') { wait.look(e.query); return toEnd(true); }
+      if (e.type !== 'text') return;
+      if (!shown) { wait.remove(); shown = addReply(e.lead); }
+      write(shown, e.text);
+      // Keep up with the words, until the top of the reply would leave the screen.
+      if (shown.getBoundingClientRect().top > scroller.getBoundingClientRect().top + 12) toEnd(false);
+    }
     function undo(err) {
       delete waiting[here.id];
       if (chat !== here) return null;
       saved.set('sent', null);
       wait.remove(); here.busy = null;
       if (shown) shown.remove();
-      if (mine) { mine.remove(); var prior = $$('.mine', turns).pop(); if (prior) prior.classList.add('latest'); }
+      if (mine) mine.remove();
       if (removed) removed.forEach(function (el) { turns.appendChild(el); });
+      ['.mine', '.theirs'].forEach(function (s) { var prior = $$(s, turns).pop(); if (prior) prior.classList.add('latest'); });
       if (ask.text && !say.value) { say.value = ask.text; grow(); if (ask.edit) form.dataset.edit = '1'; }
       setBusy(false);
       if (!turns.children.length) show(false);
-      if (err.code === 'stopped') { if ($('#talk').hidden) toast('Stopped. Your message is back in the box.'); }
+      if (err.code === 'stopped') { if ($('#talk').hidden) toast(ask.text ? 'Stopped. Your message is back in the box.' : 'Stopped.'); }
       else if (err.code === 'gone') {
         forget(here.id);
         complain('This chat is no longer saved. Tap Try again to start a new one with this message.', !!ask.text);
-        here.id = here.making = null; here.answers = 0; here.marks = []; here.phase = 'frame';
+        here.id = here.making = null; here.answers = 0;
       } else complain(err.code ? err.message : 'Something went wrong. Your message is still here. Send it again.', true);
       here.error = err.code === 'stopped' ? '' : $('span', trouble).textContent;
       return null;
     }
-    function put(e) {
-      wait.remove(); here.busy = null;
-      here.phase = e.phase.id;
-      shown = addAsk(e.message);
-      setBusy(false); showSteps();
-      var li = shown;
-      // Show the whole question. If it is long, start at its top.
-      requestAnimationFrame(function () {
-        var box = li.getBoundingClientRect().height;
-        if (box > scroller.clientHeight * 0.8) li.scrollIntoView({ block: 'start', behavior: calm ? 'auto' : 'smooth' }); else toEnd(true);
-      });
-      if (fine && $('#talk').hidden) say.focus({ preventScroll: true });
-    }
-    function settle(done) {
-      delete waiting[here.id];
-      if (chat !== here) return;
-      saved.set('sent', null);
-      here.answers = done.userTurns; here.marks = done.marks; here.phase = done.phase.id;
-      if (done.mode === 'demo') modeLine.textContent = PRACTICE;
-      if (chat.latest) { chat.latest.waiting = done.message.waiting; chat.latest.agentId = done.message.agentId; }
-      if (shown && done.message.note && !done.message.care) why(shown, done.message.note);
-      showSteps(); remember(here.id, ask.text || '');
-    }
 
     try {
-      if (here.saving) await Promise.race([here.saving, stopped]); // the notes on the last answer come first
       if (!here.id) {
         prepare();
         here.id = (await Promise.race([here.making, stopped])).id;
@@ -312,48 +301,30 @@
         if (chat === here) { setHash(here.id); show(true); }
       }
       if (ask.text) saved.set('sent', { id: here.id, text: ask.text });
-      var early, written = new Promise(function (yes) { early = yes; });
-      var work = api.message(here.id, ask, function (e) { if (e.type === 'question') early(e); }, stop.signal);
+      var work = api.message(here.id, ask, hear, stop.signal);
       waiting[here.id] = work.catch(function () {});
-      var first = await Promise.race([written, work, stopped]);
+      var done = await Promise.race([work, stopped]);
+      delete waiting[here.id];
       if (chat !== here) return null;
-      put(first);
-      here.saving = work.then(function (done) { settle(done); }, function (e) { undo(e); }).then(function () { here.saving = null; });
-      return first.message;
+      saved.set('sent', null);
+      wait.remove(); here.busy = null;
+      here.answers = done.userTurns;
+      if (done.mode === 'demo') modeLine.textContent = PRACTICE;
+      var atEnd = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 60;
+      if (!shown) { shown = addReply(done.message.lead); atEnd = true; }
+      complete(shown, done.message);
+      setBusy(false); offerSummary(); remember(here.id, ask.text || '');
+      if (atEnd && shown.getBoundingClientRect().height < scroller.clientHeight * 0.8) toEnd(true);
+      if (fine && $('#talk').hidden) say.focus({ preventScroll: true });
+      return done.message;
     } catch (err) { return undo(err); }
   }
-  /** Another question that is already written, if there is one. */
-  function another() {
-    if (chat.saving) return chat.saving.then(another); // the spare question is still on its way
-    var ready = chat.latest && chat.latest.waiting && chat.latest.waiting[0];
-    var others = ['socratic', 'exampleSeeker', 'critic', 'analyst', 'director'].filter(function (a) { return !chat.latest || a !== chat.latest.agentId; });
-    // Go through the ready ones once, then have a new one written.
-    var used = chat.latest && (chat.latest.used || 0);
-    var total = chat.latest && chat.latest.waiting ? chat.latest.waiting.length : 0;
-    if (ready && used < total) return swap(ready.agentId, used + 1);
-    return answer({ agent: others[Math.floor(Math.random() * others.length)] });
-  }
-  async function swap(agent, used) {
-    if (chat.busy) return;
-    var here = chat, old = $('.ask.latest', turns);
-    if (here.saving) await here.saving;
-    here.busy = new AbortController(); setBusy(true);
-    try {
-      var done = await api.message(here.id, { swap: agent }, function () {});
-      if (chat !== here) return;
-      // The next one to offer is the one that has waited longest.
-      var list = done.message.waiting; list.push(list.shift());
-      done.message.used = used;
-      if (old) old.remove();
-      here.busy = null; addAsk(done.message); setBusy(false); toEnd(true);
-    } catch (e) { if (chat !== here) return; here.busy = null; setBusy(false); complain(e.message, false); }
-  }
-  /** Change the last answer: put it back in the box. Sending it asks again from there. */
+  /** Change the last message: put it back in the box. Sending it goes on from there. */
   function change(text) {
     if (chat.busy) return;
     say.value = text; form.dataset.edit = '1'; grow(); tools();
     say.focus(); say.setSelectionRange(text.length, text.length);
-    toast('Change your answer, then send it again.');
+    toast('Change your message, then send it again.');
   }
   function takeBack() {
     var mine = $('.mine.latest', turns), gone = [];
@@ -387,7 +358,7 @@
   });
   say.addEventListener('focus', prepare);
   micBtn.addEventListener('pointerdown', prepare); talkBtn.addEventListener('pointerdown', prepare);
-  $('#starters').addEventListener('pointerdown', prepare);
+  $('#starters').addEventListener('pointerdown', function (e) { if (!e.target.closest('.again')) prepare(); });
   $('#starters').addEventListener('click', function (e) {
     var b = e.target.closest('button');
     if (b && !b.classList.contains('again')) answer({ text: b.textContent });
@@ -396,7 +367,7 @@
     scroller.scrollTo({ top: 0, behavior: calm ? 'auto' : 'smooth' });
     say.focus({ preventScroll: true });
   }
-  // The phone keyboard makes the chat shorter. Keep the question in view.
+  // The phone keyboard makes the chat shorter. Keep the last words in view.
   if ('ResizeObserver' in window) {
     var tall = 0;
     new ResizeObserver(function () { if (scroller.clientHeight < tall && !thread.hidden) toEnd(false); tall = scroller.clientHeight; }).observe(scroller);
@@ -425,26 +396,18 @@
   });
   micCancel.addEventListener('click', function () { stopEar(true); say.value = saved.get('draft') || ''; grow(); tools(); });
 
-  /* ---------- finish ---------- */
+  /* ---------- the summary ---------- */
   var page = null;
   function lineRow(text, i) {
     var li = make('li'); li.style.setProperty('--i', i);
-    var words = make('span'); words.appendChild(make('mark', '', text));
-    var b = button('', 'Remove', async function () {
-      var off = !li.classList.contains('gone');
-      var m = chat.marks.filter(function (x) { return x.quote === text; });
-      li.classList.toggle('gone', off); b.textContent = off ? 'Put back' : 'Remove';
-      try { for (var k = 0; k < m.length; k++) chat.marks = (await api.mark(chat.id, m[k].id, off)).marks; }
-      catch (e) { li.classList.toggle('gone', !off); b.textContent = off ? 'Remove' : 'Put back'; toast('That change was not saved. Try again.'); }
-    });
-    li.append(words, b);
+    var b = button('', 'Remove', function () { b.textContent = li.classList.toggle('gone') ? 'Put back' : 'Remove'; });
+    li.append(make('span', '', text), b);
     return li;
   }
   async function finish() {
     if (chat.busy || !chat.id) return;
     hush();
-    if (chat.saving) await chat.saving;
-    var b = $('[data-finish]'); b.disabled = true; b.textContent = 'Making your page';
+    var b = $('[data-finish]'); b.disabled = true; b.textContent = 'Writing';
     try {
       page = (await api.page(chat.id)).page;
       var box = $('#done-page'), i = 0; box.textContent = '';
@@ -454,13 +417,13 @@
         var ul = make('ul'); s.lines.forEach(function (l) { ul.appendChild(lineRow(l, i++)); }); box.appendChild(ul);
       });
       open($('#done')); $('#done').scrollTop = 0; $('#done-title').focus({ preventScroll: true });
-    } catch (e) { complain(e.message || 'Your page could not be made. Tap Finish to try again.', false); }
-    b.disabled = false; b.textContent = 'Finish'; b.classList.remove('call');
+    } catch (e) { complain(e.message || 'The summary could not be made. Tap Summary to try again.', false); }
+    b.disabled = false; b.textContent = 'Summary';
   }
   function pageText() {
     var out = page.title ? [page.title, ''] : [];
     $$('#done-page ul').forEach(function (ul) {
-      var lines = $$('li:not(.gone) mark', ul).map(function (m) { return '- ' + m.textContent; });
+      var lines = $$('li:not(.gone) span', ul).map(function (m) { return '- ' + m.textContent; });
       if (lines.length) out = out.concat(ul.previousSibling.textContent, lines, '');
     });
     return out.join('\n').trim();
@@ -469,7 +432,7 @@
   $('[data-copy]').addEventListener('click', function () { copy(pageText()); });
   $('[data-download]').hidden = !!api.noDownload;
   $('[data-download]').addEventListener('click', function () {
-    var a = make('a'); a.href = URL.createObjectURL(new Blob([pageText() + '\n'], { type: 'text/plain' })); a.download = 'my-page.txt';
+    var a = make('a'); a.href = URL.createObjectURL(new Blob([pageText() + '\n'], { type: 'text/plain' })); a.download = 'yougpt-summary.txt';
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
   });
 
@@ -482,7 +445,6 @@
     if (e.key !== 'Escape') return;
     if (!$('#done').hidden) close($('#done'));
     else if (ear) stopEar(true);
-    else if (!$('#steps-list').hidden) stepsOpen(false);
     else menu(false);
   });
 
@@ -508,21 +470,20 @@
       var s = await api.load(id);
       if (chat !== here) return;
       turns.textContent = '';
-      here.marks = s.marks; here.phase = s.phase.id;
-      here.answers = s.turns.filter(function (t) { return t.text; }).length;
+      here.answers = s.userTurns;
       s.turns.forEach(function (t) {
-        if (t.text) addMine(t.text);
-        addAsk({ agentId: t.agentId, text: t.question, note: t.note, care: t.care, waiting: t.waiting, ready: t.ready });
+        if (t.ask) addMine(t.ask);
+        complete(addReply(t.lead), t);
       });
       if (s.mode === 'demo') modeLine.textContent = PRACTICE;
-      showSteps(); toEnd(false);
+      offerSummary(); toEnd(false);
       // The page was closed before the last message got its reply.
       var lost = saved.get('sent');
       if (lost && lost.id === id) {
         saved.set('sent', null);
-        if (!s.turns.some(function (t) { return t.text === lost.text; })) { say.value = lost.text; grow(); complain('Your last message was not sent. It is back in the box.', true); }
+        if (!s.turns.some(function (t) { return t.ask === lost.text; })) { say.value = lost.text; grow(); complain('Your last message was not sent. It is back in the box.', true); }
       }
-      if (!s.turns.length && !say.value) complain('This chat is empty. Send your problem to start it.', false);
+      if (!s.turns.length && !say.value) complain('This chat is empty. Send a message to start it.', false);
       tools();
     } catch (e) {
       if (chat !== here) return;
@@ -548,8 +509,8 @@
 
   window.YouGptApp = {
     answer: answer, begin: begin, copy: copy, toast: toast, open: open, close: close, hush: hush,
-    /** What YouGpt would say next: the last question, or the first one. */
-    lastQuestion: function () { return chat.latest ? chat.latest.text : 'What do you need to figure out?'; },
+    /** What to say out loud next: the last reply, or a first line. */
+    lastReply: function () { return chat.latest ? { lead: chat.latest.lead, text: plain(chat.latest.text) } : { lead: 'you', text: 'Hi. What are you working on?' }; },
     trouble: function () { return chat.error || ''; },
     busy: function () { return chat.busy; }, stop: function () { if (chat.busy) chat.busy.abort(); }
   };

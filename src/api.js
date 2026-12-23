@@ -4,7 +4,6 @@
 // Node server and the Cloudflare Worker run exactly the same code.
 
 const session = require('./session');
-const { PHASES } = require('./agents');
 const gemini = require('./gemini');
 
 const MAX_BODY = 20_000;
@@ -60,12 +59,7 @@ async function handle(req, host) {
       return json(200, await checkGemini(host, mode));
     }
     if (path === '/api/agents') {
-      return json(200, {
-        agents: session.publicAgents(),
-        subagents: session.publicSubagents(),
-        phases: PHASES.map(({ id, label }) => ({ id, label })),
-        mode,
-      });
+      return json(200, { agents: session.publicTeam(), mode });
     }
 
     // Only this site's own pages may start or change a session.
@@ -76,13 +70,12 @@ async function handle(req, host) {
 
     if (path === '/api/session' && req.method === 'POST') {
       if (!(await host.allow(req))) return tooFast();
-      const body = await readBody(req);
-      const made = session.createSession({ ...body, id: host.newId });
+      const made = session.createSession({ id: host.newId });
       await store.put(made.id, made);
       return json(201, { id: made.id, mode });
     }
 
-    const m = path.match(/^\/api\/session\/([\w-]{8,64})(?:\/(message|page|mark))?$/);
+    const m = path.match(/^\/api\/session\/([\w-]{8,64})(?:\/(message|page))?$/);
     if (!m) return json(404, { error: 'Not found' });
     const [, id, action] = m;
     const saved = await store.get(id);
@@ -96,16 +89,10 @@ async function handle(req, host) {
     if (req.method !== 'POST') return json(405, { error: 'Method not allowed' });
 
     const body = await readBody(req);
-    if (action === 'mark') {
-      const marks = session.dropMark(saved, body.id, body.dropped);
-      await store.put(id, saved);
-      return json(200, { marks });
-    }
-
     if (!(await host.allow(req))) return tooFast();
     if (busy.has(id)) return json(409, { error: 'YouGpt is still reading your last message.', code: 'working' });
     busy.add(id);
-    const options = { env, ...(host.fetchImpl && { fetchImpl: host.fetchImpl }) };
+    const options = { env, ...(host.fetchImpl && { fetchImpl: host.fetchImpl }), ...(host.lookup && { lookup: host.lookup }) };
 
     if (action === 'page') {
       try {
@@ -161,11 +148,11 @@ function stream(run) {
 
 /** /api/health?check=1 asks Gemini for one word, so the owner can see that the key really works. */
 async function checkGemini(host, mode) {
-  if (mode === 'demo') return { ok: true, mode, gemini: 'No key yet. The agents are in practice mode.' };
+  if (mode === 'demo') return { ok: true, mode, gemini: 'No key yet. The team is in practice mode.' };
   if (Date.now() - lastCheck.at < 60_000) return lastCheck.body;
   let body;
   try {
-    await gemini.generate({ system: 'Answer with one word.', user: 'Say ready.', env: host.env, ...(host.fetchImpl && { fetchImpl: host.fetchImpl }) });
+    await gemini.generate({ system: 'Answer with one word.', messages: [{ role: 'user', text: 'Say ready.' }], env: host.env, ...(host.fetchImpl && { fetchImpl: host.fetchImpl }) });
     body = { ok: true, mode, gemini: 'Working. The agents are live.' };
   } catch (err) {
     body = { ok: false, mode, gemini: explain(err).body.error };

@@ -23,7 +23,7 @@
   pals.order.forEach(function (id, i) {
     var c = pals.cast[id], li = document.createElement('li'), b = document.createElement('button');
     b.type = 'button';
-    li.className = 'will'; li.style.setProperty('--i', i % 3);
+    li.className = 'will'; li.style.setProperty('--i', i % 2);
     var pal = pals.make(id); pal.dataset.look = '';
     var words = document.createElement('span'), name = document.createElement('b'), job = document.createElement('span');
     name.textContent = c.name; job.textContent = c.job; job.className = 'job';

@@ -1,16 +1,16 @@
-/* A spoken conversation. YouGpt asks out loud, listens, thinks, and asks again.
+/* A spoken conversation. It answers out loud, listens, thinks, and answers again.
    It takes turns: it listens when it has stopped speaking. Tap the character to skip to your turn. */
 (function () {
   'use strict';
-  var app = window.YouGptApp, voice = window.YouGptVoice;
+  var app = window.YouGptApp, voice = window.YouGptVoice, pals = window.YouGptPals;
   var $ = function (s) { return document.querySelector(s); };
   var box = $('#talk'), pal = $('#talk .pal'), stateLine = $('.talk-state'), words = $('.talk-words');
   var pauseBtn = $('[data-talk-pause]'), sendBtn = $('[data-talk-send]');
   var on = false, state = '', ear = null, round = 0;
 
   var LOOK = {
-    ask: ['YouGpt is speaking', 'talk'], listen: ['Your turn. Speak now.', 'listen'],
-    think: ['Thinking of the next question', 'think'], pause: ['Paused', '']
+    ask: ['Speaking', 'talk'], listen: ['Your turn. Speak now.', 'listen'],
+    think: ['Thinking', 'think'], pause: ['Paused', '']
   };
   function set(next, line) {
     state = next; box.dataset.state = next;
@@ -27,8 +27,9 @@
   function quiet() { if (ear) { ear.cancel(); ear = null; } voice.hush(); }
 
   async function ask() {
-    var mine = ++round, text = app.lastQuestion();
-    set('ask'); put(text.replace(/^\s*[-*•]\s+/gm, ''));
+    var mine = ++round, last = app.lastReply(), text = last.text;
+    pals.become(pal, last.lead);
+    set('ask', pals.cast[last.lead].name + ' is speaking'); put(text);
     if (!voice.canSpeak) await new Promise(function (r) { setTimeout(r, 1200); });
     else await voice.speak(text);
     if (on && mine === round) hear();
@@ -47,7 +48,7 @@
   async function think(text) {
     var mine = ++round;
     set('think'); put(text, true);
-    var next = await app.answer({ text: text });
+    var next = await app.answer({ text: text, spoken: true });
     if (!on || mine !== round) return;
     if (next) ask();
     else { rest('That didn’t work'); put(app.trouble() || 'Your message was not sent.'); }

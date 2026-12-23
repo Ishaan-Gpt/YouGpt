@@ -35,8 +35,8 @@ function thinkingFor(model) {
 }
 const plain = new Set(); // models that turned a setting down once: don't offer it again
 
-function buildBody({ system, user, schema, model, bare }) {
-  const generationConfig = { maxOutputTokens: 2048 };
+function buildBody({ system, messages, schema, model, bare }) {
+  const generationConfig = { maxOutputTokens: 3072 };
   if (!bare) {
     const thinkingConfig = thinkingFor(model);
     if (thinkingConfig) generationConfig.thinkingConfig = thinkingConfig;
@@ -44,7 +44,7 @@ function buildBody({ system, user, schema, model, bare }) {
   }
   return {
     systemInstruction: { parts: [{ text: system }] },
-    contents: [{ role: 'user', parts: [{ text: user }] }],
+    contents: messages.map((m) => ({ role: m.role, parts: [{ text: m.text }] })),
     generationConfig,
   };
 }
@@ -93,12 +93,13 @@ async function callOnce(ask) {
   return text;
 }
 
-/** Calls onText with everything written so far, each time a piece arrives. Resolves with the whole text. */
-async function streamOnce({ onText, ...ask }) {
+/** Calls onText with everything written so far, each time a piece arrives. When it answers false, that is enough.
+    Resolves with the whole text. */
+async function streamOnce({ onText, signal, ...ask }) {
   const { res, timer } = await open({ ...ask, stream: true });
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
-  let rest = ''; let text = ''; let last = null;
+  let rest = ''; let text = ''; let last = null; let enough = false;
   const stop = setTimeout(() => reader.cancel().catch(() => {}), TIMEOUT_MS);
   try {
     for (;;) {
@@ -113,14 +114,15 @@ async function streamOnce({ onText, ...ask }) {
         if (!piece) continue;
         clearTimeout(timer);
         text += piece;
-        onText(text);
+        if (onText(text) === false || signal?.aborted) { enough = true; break; }
       }
-      if (done) break;
+      if (done || enough) break;
     }
   } catch {
     if (!text) throw new GeminiError('down', 'The line to Gemini dropped.', 0);
   } finally {
     clearTimeout(timer); clearTimeout(stop);
+    if (enough) reader.cancel().catch(() => {});
   }
   if (!text.trim()) throw empty(last);
   return text;

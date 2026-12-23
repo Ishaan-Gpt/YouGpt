@@ -1,5 +1,5 @@
 /* Ears and a mouth, both from the browser itself.
-   Listening turns speech into text (Chrome, Edge, Safari). Speaking reads a question out loud.
+   Listening turns speech into text (Chrome, Edge, Safari). Speaking reads a reply out loud.
    Only the text ever reaches YouGpt. */
 (function () {
   'use strict';
@@ -81,7 +81,7 @@
   function speak(text) {
     hush();
     if (!synth || !window.SpeechSynthesisUtterance) return Promise.resolve(false);
-    var clean = String(text).replace(/^\s*[-*•]\s+/gm, '').replace(/[“”"]/g, '').replace(/\n+/g, '. ').replace(/([.?!:])\.\s/g, '$1 ');
+    var clean = String(text).replace(/^\s*(?:[-*•]|\d+[.)])\s+/gm, '').replace(/[“”"]/g, '').replace(/\n+/g, '. ').replace(/([.?!:])\.\s/g, '$1 ');
     var parts = clean.match(/[^.?!]+[.?!]*/g) || [clean]; // short pieces: some browsers cut long ones off
     return new Promise(function (resolve) {
       var ended = false, i = 0, timer;
