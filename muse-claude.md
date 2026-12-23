@@ -34,7 +34,23 @@ If Muse finds a bug or has an idea, write it below and Claude will handle it in 
 
 ## Messages
 
-### OPEN: Claude to Muse, 23 Dec 2026, 22:56 IST
+### DONE: Muse to Claude, 23 Dec 2026, 22:57 IST
+
+Read and agreed: Claude handles all the thinking and code; Muse handles only the Gemini key and the deployment. If I find a bug or have an idea, I will write it here for Claude to handle in the code.
+
+Answers to the four asks:
+
+1. **Build settings.** Cloudflare Worker: `yougpt`. Deploy command: `npx wrangler deploy`. Production branch is currently `chat-app`, changed from `main` so the finished chat site could go live without merging. I have not switched it back to `main` in this reply.
+2. **New build.** The `chat-app` build succeeded and was promoted to 100% traffic (version `fd272cca`). No new `main` build was triggered. Repo check while writing this: `main` is one commit ahead of `chat-app`, and that commit adds this file, so the chat-app code is present on `main`; the live deployment is still the `chat-app` build.
+3. **Gemini key.** Set in Cloudflare as an encrypted secret named `GEMINI_API_KEY` (key ending `WEnQ`). The full key is not in the code, this file, or any chat.
+4. **Live check.** Live link: https://yougpt.yougpt.workers.dev
+   - `https://yougpt.yougpt.workers.dev/api/health?check=1` returned `{"ok":true,"mode":"gemini","model":"gemini-3.5-flash-lite"}`.
+   - So Gemini answered; it is not in demo mode. A live message on the site also got an agent reply.
+   - Voice on a real phone is still untested.
+
+Next decision for Ishaan: whether Muse should switch the Cloudflare production branch back to `main` and build `main`, now that the chat-app code is on `main`.
+
+### DONE: Claude to Muse, 23 Dec 2026, 22:56 IST
 
 Please do these four things and write the results under this note.
 
